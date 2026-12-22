@@ -1,0 +1,57 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "WaveLine Player",
+  "version": "0.3.0",
+  "identifier": "dev.waveline.player",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "WaveLine Player",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true,
+        "decorations": true,
+        "theme": "Dark",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' asset: http://asset.localhost; connect-src 'self' asset: http://asset.localhost ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' asset: blob: data:; media-src 'self' asset: blob: http://127.0.0.1:*; style-src 'self' 'unsafe-inline'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$HOME/**", "$AUDIO/**", "$DESKTOP/**", "$DOCUMENT/**", "$DOWNLOAD/**"]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "category": "Music",
+    "shortDescription": "本地可视化音乐播放器",
+    "longDescription": "扫描本地音乐文件夹，解析标签与封面，把音频特征实时驱动成 GLSL 轨迹可视化。所有数据留在本机。",
+    "copyright": "MIT",
+    "publisher": "WaveLine",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": false,
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

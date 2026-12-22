@@ -1,0 +1,19 @@
+# ── 前端 ──
+node_modules/
+dist/
+
+# ── Rust / Tauri ──
+src-tauri/target/
+src-tauri/gen/
+
+# ── 系统与编辑器 ──
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+.vscode/
+.idea/
+
+# ── 本地环境配置 ──
+.env
+.env.local

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="声线 WAVELINE 视觉引擎：四个频段各驱一个点，瞬时折向、速度随全曲音量变化，近景摄影机贴着轨迹在前方/后方/贴近之间平滑游走，只保留视野内的折线轨迹。">
+<title>声线 WAVELINE · 视觉引擎</title>
+<link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+
+<canvas id="gl" aria-label="Three.js + GLSL 音频可视化画布"></canvas>
+
+<div class="ui">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M2 17h3l3-9 4 18 4-14 3 9 3-5 3 3h7"/>
+      </svg>
+      <div>
+        <h1>声线 WAVELINE · 视觉引擎</h1>
+        <p>Three.js + GLSL · 分频段节奏折向 / 全曲音量驱速 / 近景平滑机位</p>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="chipGL">WebGL <strong>检测中</strong></span>
+      <span class="chip chip-key" id="chipFps">FPS <strong>—</strong></span>
+      <span class="chip" id="chipQ">画质 <strong>高</strong></span>
+    </div>
+  </header>
+
+  <div class="middle">
+    <div class="center-hint" id="hint">
+      <h2>四个点，各听各的拍子</h2>
+      <p>频段节奏决定何时折向，全曲相对音量决定快慢，摄影机贴近轨迹平滑游走</p>
+    </div>
+    <aside class="panel" aria-label="音乐驱动参数与引擎通道">
+      <div class="panel-scroll">
+        <section class="sect">
+          <h2>四频段轨迹</h2>
+          <p class="sect-note">每个点只认自己频段的节拍来折向，圆点会随节拍脉冲；四点结伴前进、始终完整在画面内，机位在轨迹前方、后方与贴近之间平滑变化，出画轨迹即丢。</p>
+          <div id="bands" class="bands"></div>
+        </section>
+
+        <section class="sect">
+          <h2>音乐驱动参数</h2>
+          <p class="sect-note">每帧从 AnalyserNode 提取，快起慢落平滑后送进 shader。「全曲相对音量」按整首歌的音量动态范围归一化，决定四个点的移动速度。</p>
+          <div id="params"></div>
+          <div class="field">
+            <label for="sens">总灵敏度 <output id="sensOut">1.0×</output></label>
+            <input type="range" id="sens" min="0.4" max="2.2" step="0.1" value="1" aria-label="总灵敏度">
+          </div>
+        </section>
+
+        <section class="sect">
+          <h2>引擎通道</h2>
+          <div class="toggles">
+            <label><input type="checkbox" id="tgLines" aria-label="视野内轨迹通道" checked><span>视野内轨迹</span></label>
+            <label><input type="checkbox" id="tgParticles" aria-label="空间星尘通道" checked><span>空间星尘</span></label>
+            <label><input type="checkbox" id="tgFeedback" aria-label="屏幕余晖通道"><span>屏幕余晖</span></label>
+            <label><input type="checkbox" id="tgBloom" aria-label="Bloom 辉光通道" checked><span>Bloom 辉光</span></label>
+          </div>
+          <div class="fields">
+            <div class="field">
+              <label for="turn">折角幅度 <output id="turnOut">1.0×</output></label>
+              <input type="range" id="turn" min="0.4" max="2.2" step="0.1" value="1" aria-label="折角幅度">
+            </div>
+            <div class="field">
+              <label for="camLag">相机跟随 <output id="camLagOut">1.0×</output></label>
+              <input type="range" id="camLag" min="0.2" max="2.5" step="0.1" value="1" aria-label="相机跟随平滑度">
+            </div>
+            <div class="field">
+              <label for="glow">发光强度 <output id="glowOut">1.0×</output></label>
+              <input type="range" id="glow" min="0" max="2" step="0.1" value="1" aria-label="发光强度">
+            </div>
+          </div>
+        </section>
+
+        <section class="sect">
+          <h2>播放列表 <span class="count" id="listCount">0</span></h2>
+          <div class="empty" id="emptyState">
+            <strong>还没有音频</strong>
+            <p>拖入 mp3 / wav / flac / m4a / ogg，<br>或点「选择音频」。</p>
+          </div>
+          <ol class="playlist" id="playlist"></ol>
+        </section>
+      </div>
+      <div class="panel-foot">空格 播放/暂停 · ←→ 跳转 · ↑↓ 音量</div>
+    </aside>
+  </div>
+
+  <footer class="dock">
+    <div class="dock-head">
+      <div class="now">
+        <div class="title" id="nowTitle">未载入音频</div>
+        <div class="status" id="status" role="status" aria-live="polite">等待本地文件</div>
+      </div>
+      <div class="dock-right">
+        <span class="chip" id="chipProto"><a href="/">完整播放器</a></span>
+        <button class="btn" id="pick" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 16V4m0 0L8 8m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>
+          </svg>
+          选择音频
+        </button>
+      </div>
+    </div>
+    <div class="dock-controls">
+      <div class="transport">
+        <button class="icon-btn" id="prev" type="button" aria-label="上一首" disabled>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zm3 7 11-7v14z"/></svg>
+        </button>
+        <button class="icon-btn play" id="play" type="button" aria-label="播放">
+          <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="icon-btn" id="next" type="button" aria-label="下一首" disabled>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 12l11-7v14z"/></svg>
+        </button>
+      </div>
+      <div class="seek-wrap">
+        <span class="time" id="tCur">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0" aria-label="播放进度">
+        <span class="time" id="tDur">0:00</span>
+      </div>
+      <div class="vol">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+        <input type="range" id="vol" min="0" max="1" step="0.01" value="0.9" aria-label="音量">
+      </div>
+    </div>
+  </footer>
+</div>
+
+<div class="drop" id="drop" aria-hidden="true">
+  <div>
+    <svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" style="margin:0 auto" aria-hidden="true"><path d="M24 32V8m0 0-8 8m8-8 8 8M8 30v8a2 2 0 0 0 2 2h28a2 2 0 0 0 2-2v-8" stroke-linecap="round"/></svg>
+    <div style="margin-top:14px">松手即可加入播放列表</div>
+    <p>支持一次拖入多个音频文件</p>
+  </div>
+</div>
+
+<input type="file" id="file" aria-label="选择本地音频文件" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aiff" multiple>
+<audio id="audio" preload="metadata"></audio>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "主窗口：核心能力 + 目录选择 + 窗口级全屏 + 自定义扫描/播放流命令",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-fullscreen",
+    "dialog:allow-open",
+    "allow-scan-music-dir",
+    "allow-media-url"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "approx": true,
+  "source": "static-estimate（未渲染，低置信）",
+  "margins": {
+    "left": 24,
+    "right": 24
+  },
+  "blankGaps": [],
+  "emptyScreens": 0,
+  "colourShare": 0.014,
+  "headlineLines": 1,
+  "motionElements": 10,
+  "lopsided": 0,
+  "untitledSections": 0,
+  "_source": "Firefox 1440x900 首屏截图实测（magick 像素统计）；其余为 dom_probe --approx 静态估算"
+}

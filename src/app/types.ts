@@ -1,0 +1,98 @@
+/** 曲库中的一首歌。可序列化字段能直接进 IndexedDB；运行时字段用 | null 兜底。 */
+export interface Track {
+  id: string;
+  name: string;          // 去扩展名的文件名
+  path: string;          // 目录内相对路径，用于去重与展示
+  size: number;
+  addedAt: number;
+  title: string;
+  artist: string;
+  album: string;
+  year: string;
+  genre: string;
+  trackNo: string;
+  duration: number;
+  sampleRate: number;
+  channels: number;
+  format: string;
+  coverMime: string;
+  /** 封面图片字节；blob URL 由运行时生成，不落库 */
+  coverBlob: Blob | null;
+  /** FileSystemFileHandle 可结构化克隆，恢复曲库时用它重新 getFile() */
+  handle: FileSystemFileHandle | null;
+  /** Tauri 下为文件绝对路径，可直接转 asset URL 播放；浏览器下为 null */
+  srcPath: string | null;
+  // 运行时（不落库）
+  file: File | null;
+  cover: string | null;
+  url: string | null;
+}
+
+/** 扫描器输出的统一形态 */
+export interface ScannedFile {
+  file: File;
+  path: string;
+  handle: FileSystemFileHandle | null;
+  /** Tauri 下为文件绝对路径；浏览器来源一律 null */
+  srcPath: string | null;
+}
+
+export type SortKey = 'default' | 'title' | 'artist' | 'duration';
+export type RepeatMode = 'all' | 'one' | 'off';
+
+export interface AppOptions {
+  rail: boolean;
+  inspector: boolean;
+  now: boolean;
+  legend: boolean;
+  palette: boolean;
+}
+
+export const DEFAULT_OPTIONS: AppOptions = {
+  rail: true, inspector: true, now: true, legend: true, palette: true,
+};
+
+/** 主题预设：界面变量由 CSS 的 [data-theme] 提供，这里只管可视化调色板与展示信息 */
+export interface ThemePreset {
+  id: string;
+  name: string;
+  accent: string;
+  swatches: [string, string, string];
+  /** 0..1 线性 RGB，送进 GLSL uniforms */
+  palette: {
+    base: [number, number, number];
+    cool: [number, number, number];
+    warm: [number, number, number];
+    halo: [number, number, number];
+  };
+}
+
+export const THEME_PRESETS: ThemePreset[] = [
+  {
+    id: 'deep-teal', name: '深青舞台', accent: '#4FD8C0',
+    swatches: ['#0B0F12', '#1C272E', '#4FD8C0'],
+    palette: { base: [0.043, 0.059, 0.071], cool: [0.31, 0.85, 0.75], warm: [0.91, 0.66, 0.36], halo: [0.20, 0.72, 0.62] },
+  },
+  {
+    id: 'midnight', name: '午夜蓝', accent: '#67A8F5',
+    swatches: ['#0A1020', '#1B2942', '#67A8F5'],
+    palette: { base: [0.035, 0.055, 0.105], cool: [0.36, 0.66, 0.98], warm: [0.96, 0.76, 0.48], halo: [0.24, 0.48, 0.92] },
+  },
+  {
+    id: 'copper', name: '暖铜', accent: '#E8A05C',
+    swatches: ['#14100D', '#33261E', '#E8A05C'],
+    palette: { base: [0.060, 0.045, 0.034], cool: [0.94, 0.60, 0.34], warm: [0.98, 0.86, 0.58], halo: [0.86, 0.44, 0.22] },
+  },
+  {
+    id: 'forest', name: '森绿', accent: '#78CF88',
+    swatches: ['#0A120F', '#1D3327', '#78CF88'],
+    palette: { base: [0.035, 0.060, 0.045], cool: [0.46, 0.86, 0.54], warm: [0.92, 0.82, 0.42], halo: [0.32, 0.72, 0.42] },
+  },
+  {
+    id: 'paper', name: '纸白界面', accent: '#0F7D6B',
+    swatches: ['#E9EDEB', '#DCE4E0', '#0F7D6B'],
+    palette: { base: [0.043, 0.059, 0.071], cool: [0.24, 0.78, 0.68], warm: [0.90, 0.70, 0.42], halo: [0.16, 0.62, 0.54] },
+  },
+];
+
+export type { ShaderPalette } from '../engine/types';

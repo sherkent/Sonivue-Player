@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-media-url"
+description = "允许前端向本地流服务登记音频文件并取得播放地址。"
+commands.allow = ["media_url"]
+
+[[permission]]
+identifier = "deny-media-url"
+description = "禁止前端获取本地流播放地址。"
+commands.deny = ["media_url"]

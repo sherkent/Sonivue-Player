@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-scan-music-dir"
+description = "Enables the scan_music_dir command without any pre-configured scope."
+commands.allow = ["scan_music_dir"]
+
+[[permission]]
+identifier = "deny-scan-music-dir"
+description = "Denies the scan_music_dir command without any pre-configured scope."
+commands.deny = ["scan_music_dir"]

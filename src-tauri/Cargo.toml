@@ -1,0 +1,24 @@
+[package]
+name = "waveline-player"
+version = "0.3.0"
+description = "WaveLine 可视化音乐播放器"
+edition = "2021"
+rust-version = "1.77.2"
+license = "MIT"
+
+[lib]
+name = "waveline_player_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "waveline-player"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "=2.5.3", features = [] }
+
+[dependencies]
+tauri = { version = "=2.9.5", features = ["protocol-asset"] }
+tauri-plugin-dialog = "=2.4.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

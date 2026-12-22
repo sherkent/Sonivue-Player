@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="声线 WAVELINE：扫描本地音乐文件夹、读取歌曲信息与封面、以 Three.js + GLSL 音频可视化为舞台的完整播放器。">
+<title>声线 WAVELINE · 本地音乐播放器</title>
+<script>
+  /* 提前套用已保存的主题，避免首屏闪一下默认色 */
+  try {
+    var t = localStorage.getItem('waveline.theme') || 'deep-teal';
+    document.documentElement.dataset.theme = t;
+    var a = localStorage.getItem('waveline.accent');
+    if (a) document.documentElement.style.setProperty('--accent', a);
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="/src/app/app.css">
+</head>
+<body>
+
+<canvas id="gl" aria-label="Three.js + GLSL 音频可视化画布"></canvas>
+
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M2 17h3l3-9 4 18 4-14 3 9 3-5 3 3h7"/>
+      </svg>
+      <div>
+        <h1>声线 WAVELINE</h1>
+        <p>本地音乐 · 实时 FFT · 会跳舞的线</p>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="chipGL">WebGL <strong>检测中</strong></span>
+      <span class="chip chip-key" id="chipFps">FPS <strong>—</strong></span>
+      <span class="chip" id="chipQ">画质 <strong>高</strong></span>
+      <span class="chip" id="chipLib"><strong>0</strong> 首</span>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btnTheme" type="button" aria-label="主题与显示设置" title="主题与显示设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v2.4M12 19.6V22M4.2 4.2l1.7 1.7M18.1 18.1l1.7 1.7M2 12h2.4M19.6 12H22M4.2 19.8l1.7-1.7M18.1 5.9l1.7-1.7"/></svg>
+      </button>
+      <button class="icon-btn" id="btnFullscreen" type="button" aria-label="进入全屏" title="进入全屏 (F)">
+        <svg id="fsIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- 左：曲库 / 播放列表 -->
+    <aside class="rail" id="rail" aria-label="曲库与播放列表">
+      <div class="rail-head">
+        <div>
+          <h2>曲库</h2>
+          <p id="scanStatus">尚未扫描本地音乐</p>
+        </div>
+        <button class="icon-btn small" id="btnCollapseRail" type="button" aria-label="收起曲库栏" title="收起曲库栏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>
+        </button>
+      </div>
+      <div class="rail-actions">
+        <button class="btn primary" id="btnScan" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          扫描文件夹
+        </button>
+        <button class="btn" id="btnPick" type="button" title="选择音频文件">选择文件</button>
+      </div>
+      <div class="rail-tools">
+        <label class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <input type="search" id="search" placeholder="搜索标题 / 艺术家 / 专辑" aria-label="搜索曲库">
+        </label>
+        <div class="sort-row">
+          <label for="sort">排序</label>
+          <select id="sort" aria-label="播放列表排序">
+            <option value="default">扫描顺序</option>
+            <option value="title">按标题</option>
+            <option value="artist">按艺术家</option>
+            <option value="duration">按时长</option>
+          </select>
+          <span class="count" id="listCount">0</span>
+        </div>
+      </div>
+      <div class="rail-scroll">
+        <div class="empty" id="emptyState">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 14a3 3 0 0 1 3-3h9l3 3h14a3 3 0 0 1 3 3v18a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3z"/><path d="M18 27h12M24 21v12"/></svg>
+          <strong>曲库还是空的</strong>
+          <p>点「扫描文件夹」选一个音乐目录，<br>或把音频 / 文件夹拖进窗口。</p>
+        </div>
+        <ol class="playlist" id="playlist"></ol>
+      </div>
+      <div class="rail-foot">
+        <button class="link-btn" id="btnRestore" type="button">恢复上次曲库</button>
+        <button class="link-btn danger" id="btnClear" type="button">清空曲库</button>
+      </div>
+    </aside>
+
+    <!-- 中：可视化舞台 + 当前歌曲信息 -->
+    <main class="stage-area" aria-label="可视化舞台">
+      <div class="center-hint" id="hint">
+        <h2>把音乐交给我</h2>
+        <p>扫描本地文件夹，四条轨迹会按各自的频段节奏折向前进</p>
+        <div class="hint-actions">
+          <button class="btn primary" id="btnHintScan" type="button">扫描文件夹</button>
+          <button class="btn" id="btnHintPick" type="button">选择音频文件</button>
+        </div>
+      </div>
+
+      <section class="now-card" id="nowCard" aria-label="歌曲信息与封面" hidden>
+        <div class="cover-box">
+          <img id="cover" alt="" hidden>
+          <div class="cover-fallback" id="coverFallback" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
+          </div>
+        </div>
+        <div class="now-info">
+          <span class="eyebrow">正在播放</span>
+          <h2 id="nowTitle">未载入音频</h2>
+          <p class="now-artist" id="nowArtist">—</p>
+          <p class="now-album" id="nowAlbum">—</p>
+          <dl class="now-meta" id="nowMeta"></dl>
+        </div>
+      </section>
+
+      <div class="viz-legend" id="bands" aria-label="四条轨迹绑定的频段"></div>
+    </main>
+
+    <!-- 右：音乐驱动参数与引擎通道 -->
+    <aside class="inspector" id="inspector" aria-label="音乐驱动参数与引擎通道">
+      <div class="inspector-head">
+        <h2>引擎状态</h2>
+        <button class="icon-btn small" id="btnCollapseInspector" type="button" aria-label="收起引擎状态栏" title="收起引擎状态栏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+      <div class="inspector-scroll">
+        <section class="sect">
+          <h3>四频段轨迹</h3>
+          <p class="sect-note">每个点只认自己频段的节拍折向，圆点随该频段的 onset 脉冲。</p>
+          <div id="bandRows" class="bands"></div>
+        </section>
+        <section class="sect">
+          <h3>音乐驱动参数</h3>
+          <p class="sect-note">每帧从 AnalyserNode 提取，快起慢落平滑后送进 shader。</p>
+          <div id="params"></div>
+          <div class="field">
+            <label for="sens">总灵敏度 <output id="sensOut">1.0×</output></label>
+            <input type="range" id="sens" min="0.4" max="2.2" step="0.1" value="1" aria-label="总灵敏度">
+          </div>
+        </section>
+        <section class="sect">
+          <h3>引擎通道</h3>
+          <div class="toggles">
+            <label><input type="checkbox" id="tgLines" aria-label="视野内轨迹通道" checked><span>视野内轨迹</span></label>
+            <label><input type="checkbox" id="tgParticles" aria-label="空间星尘通道" checked><span>空间星尘</span></label>
+            <label><input type="checkbox" id="tgFeedback" aria-label="屏幕余晖通道"><span>屏幕余晖</span></label>
+            <label><input type="checkbox" id="tgBloom" aria-label="Bloom 辉光通道" checked><span>Bloom 辉光</span></label>
+          </div>
+          <div class="fields">
+            <div class="field">
+              <label for="turn">折角幅度 <output id="turnOut">1.0×</output></label>
+              <input type="range" id="turn" min="0.4" max="2.2" step="0.1" value="1" aria-label="折角幅度">
+            </div>
+            <div class="field">
+              <label for="camLag">相机跟随 <output id="camLagOut">1.0×</output></label>
+              <input type="range" id="camLag" min="0.2" max="2.5" step="0.1" value="1" aria-label="相机跟随平滑度">
+            </div>
+            <div class="field">
+              <label for="glow">发光强度 <output id="glowOut">1.0×</output></label>
+              <input type="range" id="glow" min="0" max="2" step="0.1" value="1" aria-label="发光强度">
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="dock" id="dock">
+    <div class="dock-main">
+      <div class="transport">
+        <button class="icon-btn" id="shuffle" type="button" aria-label="随机播放：关" aria-pressed="false" title="随机播放 (S)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h3.5c3 0 4 12 8 12H20M17 3l3 3-3 3M17 15l3 3-3 3M3 18h3.5c1.4 0 2.4-2.6 3.3-5.3"/></svg>
+        </button>
+        <button class="icon-btn" id="prev" type="button" aria-label="上一首" disabled>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zm3 7 11-7v14z"/></svg>
+        </button>
+        <button class="icon-btn play" id="play" type="button" aria-label="播放">
+          <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="icon-btn" id="next" type="button" aria-label="下一首" disabled>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 12l11-7v14z"/></svg>
+        </button>
+        <button class="icon-btn" id="repeat" type="button" aria-label="循环模式：列表循环" title="循环模式 (L)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></svg>
+        </button>
+      </div>
+      <div class="seek-wrap">
+        <span class="time" id="tCur">0:00</span>
+        <div class="seek-track">
+          <div class="seek-buffer" id="seekBuffer"></div>
+          <input type="range" id="seek" min="0" max="1000" value="0" aria-label="播放进度">
+        </div>
+        <span class="time" id="tDur">0:00</span>
+      </div>
+      <div class="vol-wrap">
+        <button class="icon-btn small" id="btnMute" type="button" aria-label="静音" title="静音 (M)">
+          <svg id="volIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+        </button>
+        <input type="range" id="vol" min="0" max="1" step="0.01" value="0.9" aria-label="音量">
+      </div>
+    </div>
+    <div class="dock-foot">
+      <span id="status" role="status" aria-live="polite">等待本地文件</span>
+      <span class="shortcuts">空格 播放/暂停 · ←→ 跳转 · ↑↓ 音量 · F 全屏 · S 随机 · L 循环</span>
+    </div>
+  </footer>
+</div>
+
+<!-- 设置抽屉 -->
+<div class="settings-backdrop" id="settingsBackdrop" hidden></div>
+<aside class="settings" id="settings" aria-label="主题与显示设置" hidden>
+  <div class="settings-head">
+    <h2>主题与显示</h2>
+    <button class="icon-btn small" id="btnCloseSettings" type="button" aria-label="关闭设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="settings-body">
+    <section class="sect">
+      <h3>界面主题</h3>
+      <p class="sect-note">可视化舞台保持深色以获得发光效果；主题只作用于界面层与轨迹配色。</p>
+      <div class="theme-grid" id="themePresets" role="group" aria-label="界面主题预设"></div>
+      <div class="field">
+        <label for="accentColor">自定义强调色 <output id="accentOut">跟随预设</output></label>
+        <div class="color-row">
+          <input type="color" id="accentColor" value="#4FD8C0" aria-label="自定义强调色">
+          <button class="link-btn" id="btnResetAccent" type="button">恢复预设色</button>
+        </div>
+      </div>
+    </section>
+    <section class="sect">
+      <h3>显示内容</h3>
+      <div class="option-list">
+        <label><input type="checkbox" id="optRail" checked><span>曲库侧栏</span></label>
+        <label><input type="checkbox" id="optInspector" checked><span>引擎状态栏</span></label>
+        <label><input type="checkbox" id="optNow" checked><span>歌曲信息与封面</span></label>
+        <label><input type="checkbox" id="optLegend" checked><span>四频段图例</span></label>
+        <label><input type="checkbox" id="optPalette" checked><span>主题色同步到可视化轨迹</span></label>
+      </div>
+    </section>
+    <section class="sect">
+      <h3>曲库与快捷键</h3>
+      <p class="sect-note">扫描结果保存在本机浏览器数据库；下次打开可点「恢复上次曲库」重新授权目录。</p>
+      <div class="shortcut-grid">
+        <span><kbd>空格</kbd> 播放 / 暂停</span><span><kbd>← →</kbd> 快退 / 快进 5 秒</span>
+        <span><kbd>↑ ↓</kbd> 音量</span><span><kbd>F</kbd> 全屏</span>
+        <span><kbd>S</kbd> 随机</span><span><kbd>L</kbd> 循环</span>
+      </div>
+      <button class="btn" id="btnResetSettings" type="button">恢复默认设置</button>
+    </section>
+  </div>
+</aside>
+
+<div class="drop" id="drop" aria-hidden="true">
+  <div>
+    <svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" style="margin:0 auto" aria-hidden="true"><path d="M24 32V8m0 0-8 8m8-8 8 8M8 30v8a2 2 0 0 0 2 2h28a2 2 0 0 0 2-2v-8" stroke-linecap="round"/></svg>
+    <div style="margin-top:14px">松手即可加入曲库</div>
+    <p>支持音频文件与整个文件夹</p>
+  </div>
+</div>
+
+<input type="file" id="file" aria-label="选择本地音频文件" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aiff" multiple>
+<input type="file" id="dirInput" aria-label="选择本地音乐文件夹" webkitdirectory directory multiple>
+<audio id="audio" preload="metadata"></audio>
+
+<script type="module" src="/src/app/main.ts"></script>
+</body>
+</html>
