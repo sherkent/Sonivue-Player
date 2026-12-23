@@ -1,7 +1,7 @@
 [[permission]]
 identifier = "allow-set-immersive-window"
 description = "允许前端把窗口样式切成无边框沉浸（WS_POPUP）并在退出时还原。"
-commands.allow = ["set_immersive_window", "immersive_probe"]
+commands.allow = ["set_immersive_window"]
 
 [[permission]]
 identifier = "deny-set-immersive-window"

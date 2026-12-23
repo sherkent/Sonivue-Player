@@ -6,7 +6,7 @@
 
 把本地音乐文件夹变成一座会随旋律折转前进的舞台：四条轨迹各自倾听一个频段的鼓点，速度跟随全曲强弱起伏，近景摄影机在轨迹后方、贴近与前方之间平滑游走。
 
-![Version](https://img.shields.io/badge/version-0.3.0-4FD8C0?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.4.0-4FD8C0?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows-67A8F5?style=flat-square)
 ![Tauri](https://img.shields.io/badge/Tauri-2.9.5-24C8DB?style=flat-square)
 ![Three.js](https://img.shields.io/badge/Three.js-0.170.0-black?style=flat-square)
@@ -23,8 +23,8 @@ WaveLine Player 是一款面向 **Windows** 的本地可视化音乐播放器，
 它的核心思路不是画一张传统频谱，而是把音乐拆成四个频段的性格：
 
 - **高频 / 中频 / 中低 / 低频** 分别驱动一条独立轨迹与头点；
-- 轨迹只在**自己频段的节奏瞬态（onset）**到来时瞬时折向，安静时也有防跑飞保底；
-- 播放速度由**当前音量在整首歌曲动态范围中的位置**决定：越响越快，越静越慢；
+- 轨迹只在 **自己频段的节奏瞬态（onset）** 到来时瞬时折向，安静时也有防跑飞保底；
+- 播放速度由 **当前音量在整首歌曲动态范围中的位置** 决定：越响越快，越静越慢；
 - 四个头点结伴前进，摄影机平滑跟随并动态调整视角，让四点尽量完整留在画面内；
 - 出画的轨迹点立即从视野几何中剔除，不在世界里无限堆积。
 
@@ -116,7 +116,7 @@ npm run tauri build
 
 ```text
 src-tauri/target/release/waveline-player.exe                         # 可直接运行的 release 程序
-src-tauri/target/release/bundle/nsis/WaveLine Player_0.3.0_x64-setup.exe  # NSIS 安装包
+src-tauri/target/release/bundle/nsis/WaveLine Player_0.4.0_x64-setup.exe  # NSIS 安装包
 ```
 
 ### 前端脚本一览
@@ -328,4 +328,8 @@ flowchart TB
 
 ## 📄 License
 
-项目源码中的 `src-tauri/Cargo.toml` 声明为 **MIT**，打包配置版权字段同样为 MIT。当前仓库尚未附带根目录 `LICENSE` 文件，正式公开分发前建议补充标准 MIT License 文本，并整理第三方依赖许可证声明。
+本项目以 **Apache License 2.0** 发布，完整文本见根目录 [`LICENSE`](LICENSE)，版权归 © 2026 VeilCode。
+
+你可以自由使用、修改、分发本项目，**包括商用和闭源二次开发**；需要遵守的义务是：保留版权、许可与 NOTICE 声明，并在修改过的文件中说明改动；同时获得贡献者的显式专利授权，软件按“现状”提供、不附带担保。
+
+第三方依赖各自遵循自己的许可证（如 Three.js 为 MIT、Tauri 为 Apache-2.0/MIT 双许可），均与 Apache-2.0 兼容；分发二进制时建议一并附上依赖许可证清单。

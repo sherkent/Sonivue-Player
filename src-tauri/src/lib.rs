@@ -419,33 +419,6 @@ fn set_immersive_window(window: tauri::Window, on: bool) -> Result<(), String> {
   Ok(())
 }
 
-/// 临时诊断：返回窗口样式、外框与客户区矩形，用于定位"全屏约 1 秒后多出一个指针"
-#[tauri::command]
-fn immersive_probe(window: tauri::Window) -> Result<String, String> {
-  use windows::Win32::Foundation::RECT;
-  use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetWindowLongPtrW, GetWindowRect, GWL_EXSTYLE, GWL_STYLE,
-  };
-  let hwnd = window.hwnd().map_err(|e| format!("取不到窗口句柄：{e}"))?;
-  unsafe {
-    let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-    let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-    let mut wr = RECT::default();
-    let mut cr = RECT::default();
-    let _ = GetWindowRect(hwnd, &mut wr);
-    let _ = GetClientRect(hwnd, &mut cr);
-    Ok(format!(
-      "style=0x{style:08X} ex=0x{ex:08X} rect={}x{}@({},{}) client={}x{}",
-      wr.right - wr.left,
-      wr.bottom - wr.top,
-      wr.left,
-      wr.top,
-      cr.right - cr.left,
-      cr.bottom - cr.top
-    ))
-  }
-}
-
 pub fn run() {
   if let Some(srv) = start_media_server() {
     let _ = MEDIA_SERVER.set(srv);
@@ -455,8 +428,7 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       scan_music_dir,
       media_url,
-      set_immersive_window,
-      immersive_probe
+      set_immersive_window
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application")

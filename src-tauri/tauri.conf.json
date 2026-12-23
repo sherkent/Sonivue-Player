@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "WaveLine Player",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "identifier": "dev.waveline.player",
   "build": {
     "frontendDist": "../dist",
@@ -40,7 +40,9 @@
     "category": "Music",
     "shortDescription": "本地可视化音乐播放器",
     "longDescription": "扫描本地音乐文件夹，解析标签与封面，把音频特征实时驱动成 GLSL 轨迹可视化。所有数据留在本机。",
-    "copyright": "MIT",
+    "copyright": "Copyright © 2026 VeilCode",
+    "license": "Apache-2.0",
+    "licenseFile": "../LICENSE",
     "publisher": "WaveLine",
     "windows": {
       "webviewInstallMode": {

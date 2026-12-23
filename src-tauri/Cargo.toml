@@ -1,10 +1,10 @@
 [package]
 name = "waveline-player"
-version = "0.3.0"
+version = "0.4.0"
 description = "WaveLine 可视化音乐播放器"
 edition = "2021"
 rust-version = "1.77.2"
-license = "MIT"
+license = "Apache-2.0"
 
 [lib]
 name = "waveline_player_lib"

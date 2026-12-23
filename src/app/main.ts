@@ -485,49 +485,6 @@ function armIdle(): void {
   idleTimer = window.setTimeout(() => { if (fullscreen) rootEl.dataset.idle = 'true'; }, 3200);
 }
 
-/* ── 临时诊断：全屏约 1 秒后出现第二个指针（定位完整块删除） ── */
-const probeEl = (() => {
-  const el = document.createElement('pre');
-  el.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;margin:0;padding:6px 8px;max-width:70%;'
-    + 'white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,.84);color:#7BE6D1;'
-    + 'font:10px/1.45 ui-monospace,Consolas,monospace;border:1px solid #4FD8C0;border-radius:6px;'
-    + 'pointer-events:none;display:none';
-  document.body.appendChild(el);
-  return el;
-})();
-let resizeCount = 0;
-window.addEventListener('resize', () => { resizeCount++; });
-/** 每 250ms 采一次窗口样式/矩形/帧率，抓「那一秒」里到底变了什么 */
-async function probeLoop(): Promise<void> {
-  const { getCurrentWindow } = await import('@tauri-apps/api/window');
-  const { invoke } = await import('@tauri-apps/api/core');
-  const win = getCurrentWindow();
-  probeEl.style.display = 'block';
-  probeEl.textContent = '';
-  let frames = 0;
-  let raf = requestAnimationFrame(function tick() { frames++; raf = requestAnimationFrame(tick); });
-  for (let i = 0; i < 14; i++) {
-    frames = 0;
-    const t0 = performance.now();
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
-    const fps = Math.round(frames * 1000 / (performance.now() - t0));
-    const [size, pos, info] = await Promise.all([
-      win.innerSize(), win.outerPosition(), invoke<string>('immersive_probe'),
-    ]);
-    const line = '+' + ((i + 1) * 250) + 'ms fps=' + fps
-      + ' dpr=' + window.devicePixelRatio.toFixed(2)
-      + ' page=' + window.innerWidth + 'x' + window.innerHeight
-      + ' inner=' + size.width + 'x' + size.height
-      + ' pos=' + pos.x + ',' + pos.y
-      + ' resizes=' + resizeCount
-      + ' q=' + (visual ? visual.qualityName : '—')
-      + ' idle=' + (rootEl.dataset.idle || '-')
-      + ' ' + info;
-    probeEl.textContent += line + '\n';
-    console.info('[probe] ' + line);
-  }
-  cancelAnimationFrame(raf);
-}
 
 /**
  * 进入沉浸。边框由 Rust 侧换成 WS_POPUP 去掉（setDecorations(false) 去不干净：仍留
@@ -554,7 +511,6 @@ async function enterImmersive(): Promise<void> {
   await win.setSize(monitor.size);
   await win.setPosition(monitor.position);
   applyFullscreen(true);
-  void probeLoop();
 }
 
 /** 退出沉浸：先还窗口样式，再定几何（样式会改变边框厚度，顺序反了会被带偏） */
