@@ -14,6 +14,7 @@
     "core:window:allow-maximize",
     "core:window:allow-unmaximize",
     "dialog:allow-open",
+    "opener:default",
     "allow-scan-music-dir",
     "allow-media-url",
     "allow-set-immersive-window"

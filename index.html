@@ -55,6 +55,9 @@
       <button class="icon-btn" id="btnTheme" type="button" aria-label="主题与显示设置" title="主题与显示设置">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v2.4M12 19.6V22M4.2 4.2l1.7 1.7M18.1 18.1l1.7 1.7M2 12h2.4M19.6 12H22M4.2 19.8l1.7-1.7M18.1 5.9l1.7-1.7"/></svg>
       </button>
+      <button class="icon-btn" id="btnAbout" type="button" aria-label="关于本软件" title="关于本软件">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11.2v5.4M12 7.6v.8"/></svg>
+      </button>
       <button class="icon-btn" id="btnFullscreen" type="button" aria-label="进入全屏" title="进入全屏 (F)">
         <svg id="fsIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
       </button>
@@ -276,6 +279,37 @@
     </section>
   </div>
 </aside>
+
+<div class="about-backdrop" id="aboutBackdrop" hidden></div>
+<section class="about" id="about" role="dialog" aria-modal="true" aria-labelledby="aboutName" hidden>
+  <button class="icon-btn small about-close" id="btnCloseAbout" type="button" aria-label="关闭关于">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <img class="about-icon" id="aboutIcon" alt="声线 WAVELINE 软件图标" width="72" height="72">
+  <h2 id="aboutName">声线 WAVELINE</h2>
+  <p class="about-sub">WaveLine Player</p>
+  <p class="about-meta">
+    <span>版本 <strong id="aboutVersion">—</strong></span>
+    <button class="link-btn" id="btnCopyVersion" type="button">复制</button>
+    <span class="about-dot" aria-hidden="true">·</span>
+    <span id="aboutLicense">Apache-2.0</span>
+  </p>
+  <p class="about-intro">扫描本机音乐文件夹，解析标签与封面，把音频特征实时驱动成 GLSL 轨迹可视化。所有数据留在本机，不上传任何内容。</p>
+  <div class="about-actions">
+    <button class="btn primary" id="btnRepo" type="button">GitHub 仓库</button>
+    <button class="btn" id="btnCheckUpdate" type="button">检查更新</button>
+  </div>
+  <div class="about-update" id="aboutUpdate" role="status" hidden></div>
+  <details class="about-credits">
+    <summary>第三方致谢</summary>
+    <ul>
+      <li><strong>Three.js</strong> — MIT</li>
+      <li><strong>Tauri</strong> — Apache-2.0 / MIT</li>
+      <li><strong>Microsoft Edge WebView2</strong> — 随 Windows 分发</li>
+      <li><strong>Vite / TypeScript</strong> — MIT / Apache-2.0</li>
+    </ul>
+  </details>
+</section>
 
 <div class="drop" id="drop" aria-hidden="true">
   <div>

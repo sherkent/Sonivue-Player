@@ -11,6 +11,11 @@ import { scanDirectory, scanDropped, fromFileList } from './scanner';
 import { saveLibrary, loadLibrary, clearLibrary } from './store';
 import { applyTheme, loadThemeState, presetById } from './theme';
 import { DEFAULT_OPTIONS, THEME_PRESETS, type Track } from './types';
+import { openUrl } from '@tauri-apps/plugin-opener';
+// 版本号直接取 package.json，避免关于界面与打包配置各写一份
+import pkg from '../../package.json';
+// 关于界面用的就是打包进 exe 的那张图标
+import aboutIconUrl from '../../src-tauri/icons/icon.png';
 // 仅类型：窗口几何用 API 返回的实例原样回传，避免 logical/physical 二次换算
 import type { PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
 
@@ -377,6 +382,120 @@ function openSettings(open: boolean): void {
 $('btnTheme').addEventListener('click', () => openSettings(settingsPanel.hidden));
 $('btnCloseSettings').addEventListener('click', () => openSettings(false));
 settingsBackdrop.addEventListener('click', () => openSettings(false));
+
+/* ── 关于 ── */
+const aboutPanel = $('about');
+const aboutBackdrop = $('aboutBackdrop');
+const aboutUpdate = $('aboutUpdate');
+const btnCheckUpdate = $('btnCheckUpdate') as HTMLButtonElement;
+const REPO_URL = 'https://github.com/sherkent/WaveLine-Player';
+const RELEASE_API = 'https://api.github.com/repos/sherkent/WaveLine-Player/releases/latest';
+const APP_VERSION: string = pkg.version;
+
+($('aboutIcon') as HTMLImageElement).src = aboutIconUrl;
+$('aboutVersion').textContent = APP_VERSION;
+
+function openAbout(open: boolean): void {
+  aboutPanel.hidden = !open;
+  aboutBackdrop.hidden = !open;
+  if (open) openSettings(false);
+  else aboutUpdate.hidden = true;
+}
+$('btnAbout').addEventListener('click', () => openAbout(aboutPanel.hidden));
+$('btnCloseAbout').addEventListener('click', () => openAbout(false));
+aboutBackdrop.addEventListener('click', () => openAbout(false));
+
+async function openExternal(url: string): Promise<void> {
+  try { await openUrl(url); }
+  catch { window.open(url, '_blank', 'noopener'); }
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;top:-100px;left:-100px;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
+
+$('btnRepo').addEventListener('click', () => { void openExternal(REPO_URL); });
+$('btnCopyVersion').addEventListener('click', (e) => {
+  const btn = e.currentTarget as HTMLButtonElement;
+  void copyText('WaveLine Player ' + APP_VERSION).then((ok) => {
+    btn.textContent = ok ? '已复制' : '复制失败';
+    setTimeout(() => { btn.textContent = '复制'; }, 1400);
+  });
+});
+
+function versionParts(v: string): number[] {
+  return v.replace(/^v/i, '').split(/[.+-]/).slice(0, 3).map((n) => Number.parseInt(n, 10) || 0);
+}
+function isNewerVersion(remote: string, local: string): boolean {
+  const a = versionParts(remote);
+  const b = versionParts(local);
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
+}
+/** 远端文本一律走 textContent 拼接，不碰 innerHTML */
+function renderUpdate(state: 'info' | 'new' | 'err', title: string, notes?: string, downloadUrl?: string): void {
+  aboutUpdate.hidden = false;
+  aboutUpdate.dataset.state = state;
+  aboutUpdate.replaceChildren();
+  const head = document.createElement('div');
+  head.textContent = title;
+  aboutUpdate.appendChild(head);
+  if (notes) {
+    const p = document.createElement('p');
+    p.textContent = notes;
+    aboutUpdate.appendChild(p);
+  }
+  if (downloadUrl) {
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'link-btn';
+    go.textContent = '前往下载';
+    go.addEventListener('click', () => { void openExternal(downloadUrl); });
+    aboutUpdate.appendChild(go);
+  }
+}
+btnCheckUpdate.addEventListener('click', () => {
+  btnCheckUpdate.disabled = true;
+  renderUpdate('info', '正在检查更新…');
+  void (async () => {
+    try {
+      const res = await fetch(RELEASE_API, {
+        headers: { Accept: 'application/vnd.github+json' },
+        cache: 'no-store',
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const rel = await res.json() as { tag_name?: string; html_url?: string; body?: string };
+      const tag = rel.tag_name || '';
+      if (tag && isNewerVersion(tag, APP_VERSION)) {
+        const notes = (rel.body || '').trim().slice(0, 600);
+        renderUpdate('new', '发现新版本 ' + tag + '（当前 ' + APP_VERSION + '）', notes,
+          rel.html_url || REPO_URL + '/releases/latest');
+      } else {
+        renderUpdate('info', '已是最新版本（' + APP_VERSION + '）');
+      }
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      renderUpdate('err', code === '403' || code === '429'
+        ? '检查失败：GitHub 接口限流，请稍后再试'
+        : code === '404'
+          ? '检查失败：仓库或发布页还不存在'
+          : '检查失败：无法连接 GitHub，请检查网络');
+    } finally {
+      btnCheckUpdate.disabled = false;
+    }
+  })();
+});
 {
   const host = $('themePresets');
   THEME_PRESETS.forEach((preset) => {
@@ -602,7 +721,7 @@ window.addEventListener('drop', async (e) => {
 
 /* ── 快捷键 ── */
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { openSettings(false); return; }
+  if (e.key === 'Escape') { openSettings(false); openAbout(false); return; }
   const tag = (e.target as HTMLElement)?.tagName || '';
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
   switch (e.code) {
