@@ -11,6 +11,8 @@ import { scanDirectory, scanDropped, fromFileList } from './scanner';
 import { saveLibrary, loadLibrary, clearLibrary } from './store';
 import { applyTheme, loadThemeState, presetById } from './theme';
 import { DEFAULT_OPTIONS, THEME_PRESETS, type Track } from './types';
+// 仅类型：窗口几何用 API 返回的实例原样回传，避免 logical/physical 二次换算
+import type { PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const audioEl = $('audio') as HTMLAudioElement;
@@ -45,8 +47,8 @@ const settings = visual ? visual.settings : { ...DEFAULT_SETTINGS };
 const themeState = loadThemeState(DEFAULT_OPTIONS);
 applyTheme(themeState, visual);
 // 软件渲染（llvmpipe / SwiftShader）下毛玻璃合成会把帧时间拖到 60ms+，直接降级
-document.body.dataset.lowfx = visual?.softwareRenderer ? 'on' : 'off';
-if (visual) visual.onLowFx = (low) => { document.body.dataset.lowfx = low ? 'on' : 'off'; };
+document.documentElement.dataset.lowfx = visual?.softwareRenderer ? 'on' : 'off';
+if (visual) visual.onLowFx = (low) => { document.documentElement.dataset.lowfx = low ? 'on' : 'off'; };
 
 /* ── 播放器 ── */
 const player = new Player(audioEl, audio, {
@@ -414,7 +416,7 @@ $('btnResetAccent').addEventListener('click', () => {
 });
 const optionInputs: Array<[string, keyof typeof themeState.options]> = [
   ['optRail', 'rail'], ['optInspector', 'inspector'], ['optNow', 'now'],
-  ['optLegend', 'legend'], ['optPalette', 'palette'],
+  ['optLegend', 'legend'], ['optPalette', 'palette'], ['optCursor', 'cursor'],
 ];
 optionInputs.forEach(([id, key]) => {
   const el = $(id) as HTMLInputElement;
@@ -449,39 +451,152 @@ $('btnCollapseInspector').addEventListener('click', () => {
 
 /* ── 全屏与沉浸 ── */
 let idleTimer = 0;
-/** 全屏状态：窗口级全屏没有 DOM 事件，状态在这里自己维护 */
+/**
+ * 沉浸状态。这里不用窗口级 setFullscreen：实测（scaleFactor=dpr=1.75、页面与窗口物理尺寸
+ * 完全一致）页面侧坐标没有偏差，但 WebView2 会多画一个指针，位置正好等于「CSS 坐标当作
+ * 物理坐标」，即浏览器进程那条全屏合成路径漏乘了缩放。改为「去边框 + 手动占满显示器」绕开。
+ */
 let fullscreen = false;
+/** 进入沉浸前的窗口几何，退出时还原 */
+let savedGeom: {
+  position: PhysicalPosition; size: PhysicalSize; maximized: boolean;
+} | null = null;
+const rootEl = document.documentElement;
 
-function applyFullscreen(on: boolean): void {
-  fullscreen = on;
-  document.body.dataset.fullscreen = String(on);
+function paintFullscreen(on: boolean): void {
+  rootEl.dataset.fullscreen = String(on);
   $('btnFullscreen').setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
   $('fsIcon').innerHTML = on
     ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
     : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>';
-  if (!on) { document.body.dataset.idle = 'false'; clearTimeout(idleTimer); }
-  else armIdle();
+}
+/** 幂等：状态没变就不动 DOM */
+function applyFullscreen(on: boolean): void {
+  if (fullscreen === on && rootEl.dataset.fullscreen === String(on)) return;
+  fullscreen = on;
+  paintFullscreen(on);
+  if (on) { armIdle(); return; }
+  clearTimeout(idleTimer);
+  delete rootEl.dataset.idle;
 }
 function armIdle(): void {
   clearTimeout(idleTimer);
-  document.body.dataset.idle = 'false';
-  idleTimer = window.setTimeout(() => { if (fullscreen) document.body.dataset.idle = 'true'; }, 3200);
+  rootEl.dataset.idle = 'false';
+  idleTimer = window.setTimeout(() => { if (fullscreen) rootEl.dataset.idle = 'true'; }, 3200);
 }
+
+/* ── 临时诊断：全屏约 1 秒后出现第二个指针（定位完整块删除） ── */
+const probeEl = (() => {
+  const el = document.createElement('pre');
+  el.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;margin:0;padding:6px 8px;max-width:70%;'
+    + 'white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,.84);color:#7BE6D1;'
+    + 'font:10px/1.45 ui-monospace,Consolas,monospace;border:1px solid #4FD8C0;border-radius:6px;'
+    + 'pointer-events:none;display:none';
+  document.body.appendChild(el);
+  return el;
+})();
+let resizeCount = 0;
+window.addEventListener('resize', () => { resizeCount++; });
+/** 每 250ms 采一次窗口样式/矩形/帧率，抓「那一秒」里到底变了什么 */
+async function probeLoop(): Promise<void> {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const { invoke } = await import('@tauri-apps/api/core');
+  const win = getCurrentWindow();
+  probeEl.style.display = 'block';
+  probeEl.textContent = '';
+  let frames = 0;
+  let raf = requestAnimationFrame(function tick() { frames++; raf = requestAnimationFrame(tick); });
+  for (let i = 0; i < 14; i++) {
+    frames = 0;
+    const t0 = performance.now();
+    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    const fps = Math.round(frames * 1000 / (performance.now() - t0));
+    const [size, pos, info] = await Promise.all([
+      win.innerSize(), win.outerPosition(), invoke<string>('immersive_probe'),
+    ]);
+    const line = '+' + ((i + 1) * 250) + 'ms fps=' + fps
+      + ' dpr=' + window.devicePixelRatio.toFixed(2)
+      + ' page=' + window.innerWidth + 'x' + window.innerHeight
+      + ' inner=' + size.width + 'x' + size.height
+      + ' pos=' + pos.x + ',' + pos.y
+      + ' resizes=' + resizeCount
+      + ' q=' + (visual ? visual.qualityName : '—')
+      + ' idle=' + (rootEl.dataset.idle || '-')
+      + ' ' + info;
+    probeEl.textContent += line + '\n';
+    console.info('[probe] ' + line);
+  }
+  cancelAnimationFrame(raf);
+}
+
 /**
- * 切换全屏。桌面外壳优先用窗口级全屏：WebView2 里 HTML Fullscreen 只覆盖 WebView
- * 区域、标题栏仍在；窗口 API 不可用时回退到 HTML Fullscreen（浏览器调试路径）。
+ * 进入沉浸。边框由 Rust 侧换成 WS_POPUP 去掉（setDecorations(false) 去不干净：仍留
+ * WS_THICKFRAME，屏幕边缘能拖动窗口，且客户区必须挪到负坐标才铺满，负坐标又会触发
+ * DWM 的旧合成路径 —— 多一个指针、帧率砍半）。这里只负责置顶与几何，坐标保持非负。
+ */
+async function enterImmersive(): Promise<void> {
+  const { getCurrentWindow, currentMonitor } = await import('@tauri-apps/api/window');
+  const { invoke } = await import('@tauri-apps/api/core');
+  const win = getCurrentWindow();
+  const monitor = await currentMonitor();
+  if (!monitor) throw new Error('取不到当前显示器信息');
+  const maximized = await win.isMaximized();
+  savedGeom = {
+    position: await win.outerPosition(),
+    size: await win.innerSize(),
+    maximized,
+  };
+  // 最大化窗口的几何由系统接管（实际比屏幕大一圈），直接设尺寸铺不满
+  if (maximized) await win.unmaximize();
+  await win.setAlwaysOnTop(true);
+  await invoke('set_immersive_window', { on: true });
+  // 客户区精确铺满显示器：WS_POPUP 没有边框带，不需要任何外移
+  await win.setSize(monitor.size);
+  await win.setPosition(monitor.position);
+  applyFullscreen(true);
+  void probeLoop();
+}
+
+/** 退出沉浸：先还窗口样式，再定几何（样式会改变边框厚度，顺序反了会被带偏） */
+async function exitImmersive(): Promise<void> {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const { invoke } = await import('@tauri-apps/api/core');
+  const win = getCurrentWindow();
+  const geom = savedGeom;
+  savedGeom = null;
+  await win.setAlwaysOnTop(false);
+  await invoke('set_immersive_window', { on: false });
+  if (geom) {
+    await win.setSize(geom.size);
+    await win.setPosition(geom.position);
+    if (geom.maximized) await win.maximize();
+  }
+  applyFullscreen(false);
+}
+
+/**
+ * 切换全屏。桌面端走无边框沉浸；无边框 API 不可用时退回窗口级全屏，再不行退 HTML Fullscreen。
  */
 async function toggleFullscreen(): Promise<void> {
+  const next = !fullscreen;
   if (isTauri()) {
     try {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
-      const win = getCurrentWindow();
-      const next = !(await win.isFullscreen());
-      await win.setFullscreen(next);
-      applyFullscreen(next);
+      if (next) await enterImmersive();
+      else await exitImmersive();
       return;
     } catch (e) {
-      console.warn('[main] 窗口全屏不可用，回退 HTML Fullscreen', e);
+      console.warn('[main] 无边框沉浸切换失败，回退窗口全屏', e);
+      // 可能只改了一半：先按进入前的几何还原，再退回窗口级全屏
+      try { await exitImmersive(); } catch { /* 还原失败时不再叠加更多窗口状态 */ }
+      try {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        const win = getCurrentWindow();
+        await win.setFullscreen(next);
+        applyFullscreen(next);
+        return;
+      } catch (e2) {
+        console.warn('[main] 窗口全屏不可用，回退 HTML Fullscreen', e2);
+      }
     }
   }
   try {
@@ -493,6 +608,20 @@ $('btnFullscreen').addEventListener('click', () => { void toggleFullscreen(); })
 document.addEventListener('fullscreenchange', () => applyFullscreen(!!document.fullscreenElement));
 ['mousemove', 'keydown', 'pointerdown'].forEach((ev) =>
   window.addEventListener(ev, () => { if (fullscreen) armIdle(); }, { passive: true }));
+
+// 沉浸态指针跟着真实光标走（系统光标已被 CSS 关掉）。
+// 用 pointerrawupdate：它在输入到达时立即触发，不等 rAF 对齐，比 pointermove 少一层排队；
+// 样式写入由浏览器按帧合并，所以这里不再套 rAF，避免又多延迟一帧。
+const cursorEl = $('cursor');
+const moveCursor = (e: PointerEvent): void => {
+  if (!fullscreen || !themeState.options.cursor) return;
+  cursorEl.style.transform = `translate3d(${e.clientX}px,${e.clientY}px,0)`;
+};
+window.addEventListener(
+  'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove',
+  moveCursor as EventListener,
+  { passive: true },
+);
 
 /* ── 拖放 ── */
 const drop = $('drop');

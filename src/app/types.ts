@@ -46,10 +46,12 @@ export interface AppOptions {
   now: boolean;
   legend: boolean;
   palette: boolean;
+  /** 全屏时用页面自绘指针替代系统光标（默认关闭） */
+  cursor: boolean;
 }
 
 export const DEFAULT_OPTIONS: AppOptions = {
-  rail: true, inspector: true, now: true, legend: true, palette: true,
+  rail: true, inspector: true, now: true, legend: true, palette: true, cursor: false,
 };
 
 /** 主题预设：界面变量由 CSS 的 [data-theme] 提供，这里只管可视化调色板与展示信息 */

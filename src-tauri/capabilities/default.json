@@ -6,8 +6,16 @@
   "permissions": [
     "core:default",
     "core:window:allow-set-fullscreen",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-set-decorations",
+    "core:window:allow-set-always-on-top",
+    "core:window:allow-set-resizable",
+    "core:window:allow-maximize",
+    "core:window:allow-unmaximize",
     "dialog:allow-open",
     "allow-scan-music-dir",
-    "allow-media-url"
+    "allow-media-url",
+    "allow-set-immersive-window"
   ]
 }

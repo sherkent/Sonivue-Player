@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Manager;
@@ -369,13 +369,95 @@ fn media_url(path: String) -> Result<String, String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// 沉浸全屏的窗口样式开关。
+///
+/// 只靠前端 setDecorations(false) 去不掉边框：窗口仍保留 WS_THICKFRAME，屏幕边缘既留一条
+/// 不可见的非客户区（在那里按鼠标能拖动窗口），又逼得客户区必须移到负坐标才能铺满；
+/// 实测负坐标会让 DWM 走另一条合成路径 —— 多画一个指针、帧率砍半。这里直接把样式换成 WS_POPUP。
+/// 首次进入时记住原样式，退出时原样还回去（0 表示还没保存过）。
+static IMMERSIVE_STYLE: AtomicIsize = AtomicIsize::new(0);
+
+#[tauri::command]
+fn set_immersive_window(window: tauri::Window, on: bool) -> Result<(), String> {
+  use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, WS_BORDER,
+    WS_CAPTION, WS_DLGFRAME, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    WS_VISIBLE,
+  };
+
+  let handle = window.hwnd().map_err(|e| format!("取不到窗口句柄：{e}"))?;
+  unsafe {
+    let hwnd = handle;
+    let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as isize;
+    let target = if on {
+      if IMMERSIVE_STYLE.load(Ordering::Relaxed) == 0 {
+        IMMERSIVE_STYLE.store(style, Ordering::Relaxed);
+      }
+      let strip = (WS_CAPTION.0
+        | WS_THICKFRAME.0
+        | WS_MINIMIZEBOX.0
+        | WS_MAXIMIZEBOX.0
+        | WS_SYSMENU.0
+        | WS_BORDER.0
+        | WS_DLGFRAME.0) as isize;
+      ((style & !strip) as u32 | WS_POPUP.0 | WS_VISIBLE.0) as isize
+    } else {
+      let saved = IMMERSIVE_STYLE.swap(0, Ordering::Relaxed);
+      if saved == 0 { style } else { saved }
+    };
+    if target != style {
+      SetWindowLongPtrW(hwnd, GWL_STYLE, target);
+      SetWindowPos(
+        hwnd,
+        None,
+        0, 0, 0, 0,
+        SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE,
+      ).map_err(|e| format!("重设窗口样式失败：{e}"))?;
+    }
+  }
+  Ok(())
+}
+
+/// 临时诊断：返回窗口样式、外框与客户区矩形，用于定位"全屏约 1 秒后多出一个指针"
+#[tauri::command]
+fn immersive_probe(window: tauri::Window) -> Result<String, String> {
+  use windows::Win32::Foundation::RECT;
+  use windows::Win32::UI::WindowsAndMessaging::{
+    GetClientRect, GetWindowLongPtrW, GetWindowRect, GWL_EXSTYLE, GWL_STYLE,
+  };
+  let hwnd = window.hwnd().map_err(|e| format!("取不到窗口句柄：{e}"))?;
+  unsafe {
+    let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+    let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+    let mut wr = RECT::default();
+    let mut cr = RECT::default();
+    let _ = GetWindowRect(hwnd, &mut wr);
+    let _ = GetClientRect(hwnd, &mut cr);
+    Ok(format!(
+      "style=0x{style:08X} ex=0x{ex:08X} rect={}x{}@({},{}) client={}x{}",
+      wr.right - wr.left,
+      wr.bottom - wr.top,
+      wr.left,
+      wr.top,
+      cr.right - cr.left,
+      cr.bottom - cr.top
+    ))
+  }
+}
+
 pub fn run() {
   if let Some(srv) = start_media_server() {
     let _ = MEDIA_SERVER.set(srv);
   }
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
-    .invoke_handler(tauri::generate_handler![scan_music_dir, media_url])
+    .invoke_handler(tauri::generate_handler![
+      scan_music_dir,
+      media_url,
+      set_immersive_window,
+      immersive_probe
+    ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application")
 }

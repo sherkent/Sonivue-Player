@@ -53,12 +53,13 @@ export function applyTheme(state: ThemeState, visual: VisualEngine | null): stri
   root.style.setProperty('--accent-ink', ink);
   root.style.setProperty('--accent-hover', rgb01ToHex([c[0] * 0.75 + 0.25, c[1] * 0.75 + 0.25, c[2] * 0.75 + 0.25]));
 
-  // 布局开关的 CSS 选择器挂在 body 上，dataset 必须写同一节点
+  // 布局开关的 CSS 选择器挂在 :root 上，dataset 必须写同一节点（index.html 预热脚本也写这里）
   const o = state.options;
-  document.body.dataset.rail = o.rail ? 'on' : 'off';
-  document.body.dataset.inspector = o.inspector ? 'on' : 'off';
-  document.body.dataset.now = o.now ? 'on' : 'off';
-  document.body.dataset.legend = o.legend ? 'on' : 'off';
+  root.dataset.rail = o.rail ? 'on' : 'off';
+  root.dataset.inspector = o.inspector ? 'on' : 'off';
+  root.dataset.now = o.now ? 'on' : 'off';
+  root.dataset.legend = o.legend ? 'on' : 'off';
+  root.dataset.cursor = o.cursor ? 'drawn' : 'system';
 
   let palette: ShaderPalette = state.options.palette ? preset.palette : THEME_PRESETS[0].palette;
   // 自定义强调色也带一点进轨迹冷色，保持「主题色同步到可视化」的一致感

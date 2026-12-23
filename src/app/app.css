@@ -41,7 +41,9 @@
 
 :root{
   --step-small:13px; --step-body:16px; --step-lead:20px; --step-head:28px;
-  --radius:10px; --margin:clamp(16px,2.4vw,28px); --rail-w:300px; --insp-w:288px;
+  --radius:10px; --margin:clamp(16px,2.4vw,28px);
+  /* 侧栏宽度跟着窗口收缩：固定 300+288 在 960px 窗口里会把中栏舞台压到 400px 以下 */
+  --rail-w:clamp(232px,21vw,300px); --insp-w:clamp(216px,20vw,288px);
 }
 
 ::selection{background:var(--accent);color:var(--accent-ink)}
@@ -99,12 +101,14 @@ button{cursor:pointer}
 .link-btn:hover{color:var(--accent)}
 .link-btn.danger:hover{color:var(--danger)}
 
-/* ── 三栏工作区 ── */
+/* ── 三栏工作区 ──
+   收起侧栏时减少 grid 列数，不再保留 0 宽轨道：0 宽轨道会连 gap 一起留白，
+   舞台与顶栏/底栏的左右边距就对不上了。 */
 .workspace{display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr) var(--insp-w);gap:12px;padding:0 var(--margin);min-height:0}
-body[data-rail="off"] .workspace{grid-template-columns:0 minmax(0,1fr) var(--insp-w)}
-body[data-inspector="off"] .workspace{grid-template-columns:var(--rail-w) minmax(0,1fr) 0}
-body[data-rail="off"][data-inspector="off"] .workspace{grid-template-columns:0 minmax(0,1fr) 0}
-body[data-rail="off"] .rail,body[data-inspector="off"] .inspector{display:none}
+:root[data-rail="off"] .workspace{grid-template-columns:minmax(0,1fr) var(--insp-w)}
+:root[data-inspector="off"] .workspace{grid-template-columns:var(--rail-w) minmax(0,1fr)}
+:root[data-rail="off"][data-inspector="off"] .workspace{grid-template-columns:minmax(0,1fr)}
+:root[data-rail="off"] .rail,:root[data-inspector="off"] .inspector{display:none}
 
 .rail,.inspector{
   min-height:0;display:flex;flex-direction:column;overflow:hidden;
@@ -155,7 +159,8 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .item-remove:hover{color:var(--danger)}
 
 /* ── 中栏舞台 ── */
-.stage-area{position:relative;min-height:0;pointer-events:none}
+/* 舞台是浮层的定位容器：宽度可查询，超出的浮层一律裁掉，不能把中栏撑破 */
+.stage-area{position:relative;min-height:0;min-width:0;overflow:hidden;container:stage/inline-size;pointer-events:none}
 .stage-area>*{pointer-events:auto}
 .center-hint{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(560px,90%);text-align:center;color:var(--ink)}
 .center-hint h2{margin:0;font-size:clamp(36px,4.6vw,56px);line-height:1.08;letter-spacing:-.02em}
@@ -180,14 +185,14 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .now-meta div{display:flex;gap:5px}
 .now-meta dt{color:var(--muted)}
 .now-meta dd{margin:0;color:var(--ink)}
-body[data-now="off"] .now-card{display:none}
+:root[data-now="off"] .now-card{display:none}
 
 /* 图例放在舞台右上，避开左下的歌曲信息卡 */
 .viz-legend{position:absolute;right:16px;top:16px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:280px}
 .viz-legend .legend-chip{display:flex;align-items:center;gap:6px;font-size:var(--step-small);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:var(--panel);backdrop-filter:blur(10px)}
 .legend-dot{width:8px;height:8px;border-radius:50%;flex:none}
 .legend-chip b{color:var(--ink);font-variant-numeric:tabular-nums}
-body[data-legend="off"] .viz-legend{display:none}
+:root[data-legend="off"] .viz-legend{display:none}
 
 /* ── 右栏参数 ── */
 .sect h3{margin:0;font-size:var(--step-small);font-weight:600;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
@@ -262,33 +267,16 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;border:1px solid var(--l
 .drop p{margin:10px 0 0;font-size:var(--step-body);color:var(--muted)}
 input[type=file]{display:none}
 
-/* ── 全屏沉浸 ── */
-body[data-fullscreen="true"] .workspace{grid-template-columns:0 minmax(0,1fr) 0}
-body[data-fullscreen="true"] .rail,body[data-fullscreen="true"] .inspector{display:none}
-body[data-fullscreen="true"] .topbar{padding-top:10px;padding-bottom:6px;opacity:.55;transition:opacity 300ms ease}
-body[data-fullscreen="true"] .topbar:hover{opacity:1}
-body[data-fullscreen="true"] .dock{margin-bottom:12px;background:var(--panel);opacity:.94}
-body[data-fullscreen="true"] .dock-foot{display:none}
-body[data-fullscreen="true"][data-idle="true"] .topbar,
-body[data-fullscreen="true"][data-idle="true"] .dock,
-body[data-fullscreen="true"][data-idle="true"] .now-card,
-body[data-fullscreen="true"][data-idle="true"] .viz-legend{opacity:0;pointer-events:none}
-body[data-fullscreen="true"] .topbar,body[data-fullscreen="true"] .dock,
-body[data-fullscreen="true"] .now-card,body[data-fullscreen="true"] .viz-legend{transition:opacity 400ms ease}
-
 /* ── 软件渲染降级：关毛玻璃、浮层改实色，把合成开销还给 WebGL ── */
-body[data-lowfx="on"]{--panel:var(--panel-solid)}
-body[data-lowfx="on"] *,body[data-lowfx="on"] *::before,body[data-lowfx="on"] *::after{backdrop-filter:none!important}
+:root[data-lowfx="on"]{--panel:var(--panel-solid)}
+:root[data-lowfx="on"] *,:root[data-lowfx="on"] *::before,:root[data-lowfx="on"] *::after{backdrop-filter:none!important}
 
 /* ── 响应式 ── */
 @media (max-width:1200px){
-  :root{--rail-w:264px;--insp-w:248px}
   .dock-main{gap:12px}
   .vol-wrap{width:110px}
 }
 @media (max-width:980px){
-  body[data-inspector="on"] .workspace{grid-template-columns:var(--rail-w) minmax(0,1fr) 0}
-  body[data-inspector="on"] .inspector{display:none}
   .shortcuts{display:none}
 }
 @media (max-width:760px){
@@ -315,6 +303,41 @@ body[data-lowfx="on"] *,body[data-lowfx="on"] *::before,body[data-lowfx="on"] *:
   .vol-wrap{order:2;margin-left:auto}
   .now-card .cover-box{width:80px;height:80px}
 }
+/* ── 全屏沉浸 ──
+   这一块必须放在所有响应式规则之后：`:root[data-fullscreen] .workspace` 与媒体查询里的
+   `.workspace` 同权重，源码顺序决定胜负。全屏时只留一列，收起状态不再叠加。 */
+:root[data-fullscreen="true"] body{overflow:hidden}
+:root[data-fullscreen="true"] .app{height:100%;min-height:100%}
+:root[data-fullscreen="true"] .workspace{display:grid;grid-template-columns:minmax(0,1fr)}
+:root[data-fullscreen="true"] .rail,:root[data-fullscreen="true"] .inspector{display:none}
+:root[data-fullscreen="true"] .topbar{padding-top:10px;padding-bottom:6px;opacity:.55;transition:opacity 300ms ease}
+:root[data-fullscreen="true"] .topbar:hover{opacity:1}
+:root[data-fullscreen="true"] .dock{margin-bottom:12px;background:var(--panel);opacity:.94}
+:root[data-fullscreen="true"] .dock-foot{display:none}
+:root[data-fullscreen="true"][data-idle="true"] .topbar,
+:root[data-fullscreen="true"][data-idle="true"] .dock,
+:root[data-fullscreen="true"][data-idle="true"] .now-card,
+:root[data-fullscreen="true"][data-idle="true"] .viz-legend{opacity:0;pointer-events:none}
+:root[data-fullscreen="true"] .topbar,:root[data-fullscreen="true"] .dock,
+:root[data-fullscreen="true"] .now-card,:root[data-fullscreen="true"] .viz-legend{transition:opacity 400ms ease}
+/* 沉浸态自绘指针（默认关闭，设置里可开）：系统硬件光标平面在整屏窗口上
+   会多画一个指针、并把呈现压到 ~76fps，关掉系统光标后恢复 120fps。 */
+:root[data-fullscreen="true"][data-cursor="drawn"] *{cursor:none!important}
+#cursor{position:fixed;left:0;top:0;z-index:100;width:12px;height:18px;pointer-events:none;
+  opacity:0;transform:translate3d(-100px,-100px,0);will-change:transform;
+  transition:opacity 200ms ease}
+#cursor svg{display:block;width:100%;height:100%;overflow:visible;
+  filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+:root[data-fullscreen="true"][data-cursor="drawn"] #cursor{opacity:1}
+:root[data-fullscreen="true"][data-cursor="drawn"][data-idle="true"] #cursor{opacity:0}
+
+/* ── 浮层按舞台自身宽度避让：中栏被压窄时不再互相压盖 ── */
+@container stage (max-width:560px){
+  .now-card{left:12px;right:12px;width:auto}
+  .viz-legend{left:12px;right:12px;max-width:none;justify-content:flex-start}
+  .center-hint{width:calc(100% - 24px)}
+}
+
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important;animation:none!important}
 }
