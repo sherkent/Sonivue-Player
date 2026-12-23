@@ -1,182 +1,331 @@
-# 声线 WAVELINE · 本地音乐播放器
+<div align="center">
 
-扫描本地音乐文件夹 → 读取标签与封面 → 播放列表 / 切歌 / 进度 / 全屏 / 主题 →
-Web Audio FFT 提取十一组参数与四频段 onset → 四个点按各自频段节奏瞬时折向、速度随全曲音量变化、
-有界聚集且全程完整入画 → 近景摄影机贴着轨迹平滑游走 → GLSL 后处理。
+# 声线 WAVELINE · WaveLine Player
 
-## 跑起来
+**本地音乐 · 四频段节奏轨迹 · Three.js + GLSL 实时可视化**
 
-最终交付形态是 **Windows 桌面软件（Tauri 2 + WebView2）**，可由 Tauri 内置 bundler 打出 **NSIS 安装包**。
-同一份前端仍能在浏览器里直接跑，方便对比调试。
+把本地音乐文件夹变成一座会随旋律折转前进的舞台：四条轨迹各自倾听一个频段的鼓点，速度跟随全曲强弱起伏，近景摄影机在轨迹后方、贴近与前方之间平滑游走。
 
-```bash
-npm i
-npm run tauri dev       # 起 Vite dev server + Rust 外壳窗口
-npm run tauri build     # 产出 src-tauri/target/release/bundle/nsis/*.exe
-```
+![Version](https://img.shields.io/badge/version-0.3.0-4FD8C0?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Windows-67A8F5?style=flat-square)
+![Tauri](https://img.shields.io/badge/Tauri-2.9.5-24C8DB?style=flat-square)
+![Three.js](https://img.shields.io/badge/Three.js-0.170.0-black?style=flat-square)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.6.3-3178C6?style=flat-square)
 
-构建环境：Rust ≥ 1.77.2（`stable-x86_64-pc-windows-msvc`）、Visual Studio 生成工具
-「使用 C++ 的桌面开发」（含 Windows 10/11 SDK）、Node ≥ 18。
-目标机需要 WebView2 运行时（Win11 自带；Win10 缺失时安装包会联网拉取引导器静默安装）。
+</div>
 
-纯浏览器调试：
+---
 
-```bash
-npm run dev       # http://127.0.0.1:5173/ 完整播放器
-npm run build     # tsc --noEmit + vite build（三入口）
-npm run preview   # 预览构建产物
-```
+## ✨ 项目简介
 
-`http://127.0.0.1:5173/engine.html` 是纯视觉引擎调试页，`/prototype.html` 是最早的 Canvas 2D 原型。
+WaveLine Player 是一款面向 **Windows** 的本地可视化音乐播放器，基于 **Tauri 2 + WebView2 + Rust + TypeScript + Three.js + GLSL** 构建，使用 **NSIS** 打包安装程序。
 
-依赖版本写死：three 0.170.0 / @types/three 0.170.0 / vite 5.4.11 / typescript 5.6.3 /
-tauri 2.9.5 / tauri-build 2.5.3 / tauri-plugin-dialog 2.4.2 / @tauri-apps/cli 2.9.5。
-不使用 React、PixiJS 或 AudioWorklet；所有数据留在本机，不上传。
+它的核心思路不是画一张传统频谱，而是把音乐拆成四个频段的性格：
 
-## 应用功能
+- **高频 / 中频 / 中低 / 低频** 分别驱动一条独立轨迹与头点；
+- 轨迹只在**自己频段的节奏瞬态（onset）**到来时瞬时折向，安静时也有防跑飞保底；
+- 播放速度由**当前音量在整首歌曲动态范围中的位置**决定：越响越快，越静越慢；
+- 四个头点结伴前进，摄影机平滑跟随并动态调整视角，让四点尽量完整留在画面内；
+- 出画的轨迹点立即从视野几何中剔除，不在世界里无限堆积。
 
-| 需求 | 实现 |
+所有音乐文件、标签、封面与曲库记录都留在本机。应用代码不上传音频，也不请求远端音乐服务。
+
+> 同一份主前端也可以在普通浏览器中通过 Vite 直接运行，方便开发调试；另附纯视觉引擎调试页和早期 Canvas 2D 原型两个入口。
+
+---
+
+## 🎵 功能亮点
+
+### 本地曲库与播放
+
+- **三种扫描路径**：桌面端使用原生目录选择器 + Rust 递归扫描；Chromium 浏览器使用 File System Access API；不支持的浏览器自动退回目录输入框。
+- **拖拽导入**：支持拖入多个音频文件，也支持拖入整个文件夹（通过目录 entry 递归展开）。
+- **零第三方库解析标签与封面**：纯 TypeScript 按偏移读取文件，支持：
+  - ID3v2.2 / 2.3 / 2.4、ID3v1
+  - MP4 / M4A（`moov` / `ilst`）
+  - FLAC（`STREAMINFO`、Vorbis Comment、`PICTURE`）
+  - Ogg Vorbis / Opus 注释
+  - WAV（`fmt`、`data`、`LIST INFO`）
+  - JPEG / PNG / GIF / BMP / WEBP 封面魔数嗅探；无封面时显示占位图标。
+- **完整播放控制**：播放/暂停、进度与缓冲显示、音量与静音、快退快进、上一首/下一首、单曲移除、清空曲库。
+- **播放列表管理**：封面缩略图、歌曲元信息卡片、标题/艺术家/专辑搜索，以及默认顺序、标题、艺术家、时长四种排序。
+- **随机与循环**：洗牌袋随机播放（避免短期重复）、列表循环、单曲循环、不循环。
+- **曲库持久化**：元数据、封面 Blob 和目录信息保存在 IndexedDB；主题与界面显示选项保存在 localStorage，下次打开可一键恢复。
+
+### 声音驱动的视觉引擎
+
+- **离线特征时间线（默认主路径）**：整曲解码后以 60Hz 逐帧做 2048 点 FFT，生成 `11 个音频参数 + 4 个频段 onset` 的紧凑时间线（15 字节/帧），播放时按音频 `currentTime` 线性插值查表。
+- **实时分析兜底**：离线解码失败或触发限制时，自动切换到 Web Audio `AnalyserNode` 实时分析链（`captureStream` → 隐藏探针元素 → 接管元素三级降级）。
+- **有界聚集与连续近景机位**：四点相对群体质心做弹性有界约束；相机在后方、贴近、前方三种机位间连续混合，配合速度前馈、位移限幅和 NDC 视锥反馈自动校正 FOV。
+- **3D 空间参照**：相机周围周期平铺的 3D 星尘与跟随世界坐标的地面网格，营造持续前行的视差感。
+- **后处理辉光**：默认开启 Bloom（亮部提取 + 半分辨率双向高斯模糊 + 色调映射合成）；可选屏幕余晖（feedback ping-pong 反馈）。
+- **帧率自适应与软件渲染降级**：帧时间 EMA 驱动低/中/高三档画质调节；检测到 WARP、Basic Render Driver、SwiftShader、llvmpipe 等软件光栅或高帧耗时，会自动关闭界面毛玻璃、改用实色面板。
+
+### 界面与体验
+
+- **五套主题预设**：深青舞台、午夜蓝、暖铜、森绿、纸白界面，支持自定义强调色；主题色同步下发到轨迹、头点、星尘、网格与背景光晕的着色器 uniforms。
+- **窗口级全屏与沉浸模式**：桌面端优先调用 Tauri 窗口全屏（覆盖系统标题栏），失败回退 HTML Fullscreen；全屏隐藏两侧栏，静止 3.2 秒后淡出控制浮层。
+- **低配置/无独显友好**：WebGL 初始化失败时主界面自动降级为可用的纯音乐播放器。
+
+---
+
+## 🚀 快速开始
+
+### 环境要求
+
+构建 Windows 桌面版建议准备：
+
+| 依赖 | 要求 |
 |---|---|
-| 本地音乐扫描 | **桌面外壳**：原生目录选择器 + Rust 侧 `scan_music_dir` 递归扫描（跟随 junction、跳过隐藏/系统项），经 `asset://` 协议读文件；**浏览器**：`showDirectoryPicker` 递归扫描子目录，Firefox / Safari 退回 `webkitdirectory`；两者都支持拖放文件与整个文件夹、`选择文件`。上限 3000 首 / 8 层深度，按路径（大小写不敏感）去重 |
-| 曲库持久化 | IndexedDB 保存曲目元数据、封面 Blob 与目录信息；桌面端存绝对路径 `srcPath`（恢复后用 `convertFileSrc` 直接播放），浏览器端存 `FileSystemDirectoryHandle`（重新授权后 `getFile()`） |
-| 播放列表 | 封面缩略图、标题 / 艺术家 / 专辑、时长、当前项高亮、搜索、四种排序、单曲移除、清空；随机播放用洗牌袋避免重复，循环支持列表 / 单曲 / 不循环 |
-| 歌曲切换 | 上一首 / 下一首 / 列表点击 / 播放结束自动切歌 / 系统媒体键（Media Session API） |
-| 暂停与进度 | 播放 / 暂停 / 继续、`input` 事件实时拖动进度、缓冲进度显示、音量与静音、快退快进 5 秒 |
-| 歌曲信息与封面 | 零依赖解析 ID3v2/v1、MP4/M4A ilst、FLAC Vorbis comment + PICTURE、Ogg Vorbis/Opus、WAV INFO；封面 blob URL 与降级占位；展示格式、采样率、声道、大小、时长、年份、曲目、流派 |
-| 全屏 | 窗口级全屏（Tauri window API，覆盖标题栏）+ 沉浸模式（隐藏两侧栏、鼠标静止 3.2s 隐藏控制条），失败时回退 HTML Fullscreen API 并提示 |
-| 主题配置 | 五套预设（深青 / 午夜蓝 / 暖铜 / 森绿 / 纸白界面）、自定义强调色、五个显示开关；强调色与预设调色板同步到 GLSL 轨迹 / 头点 / 星尘 / 网格 / 背景光晕；设置存 localStorage |
+| 操作系统 | Windows 10 / 11 |
+| Node.js 与 npm | Vite 5.4.11 要求 Node `^18.0.0 \|\| >=20.0.0`（推荐 Node 20 或 22 LTS），npm 需支持 lockfileVersion 3 |
+| Rust 工具链 | Rust ≥ `1.77.2`，推荐 `stable-x86_64-pc-windows-msvc`（MSRV 见 `src-tauri/Cargo.toml`） |
+| C++ 生成工具 | Visual Studio 2022 Build Tools，勾选 **「使用 C++ 的桌面开发」**（含 MSVC 链接器与 Windows 10/11 SDK） |
+| WebView2 Runtime | 桌面运行所需。Windows 11 通常已内置；缺失时 NSIS 安装包会通过在线 bootstrapper 静默引导安装 |
 
-可视化舞台保持深色以获得发光效果，浅色主题只作用于界面层。
+> 提示：首次执行 `npm install`、Cargo 拉取 crates 或 Tauri 下载 NSIS 打包组件时需要网络。请不要跨平台复制其他操作系统生成的 `node_modules`，原生 CLI 包和脚本会不匹配。
 
-快捷键：`空格` 播放/暂停 · `← →` 跳转 5 秒 · `↑ ↓` 音量 · `F` 全屏 · `S` 随机 · `L` 循环 · `M`/`K` 静音。
+### 安装依赖与启动
 
-## 目录
+在项目根目录执行：
 
-```
-index.html                  完整播放器入口（主入口）
-engine.html                 视觉引擎调试页
-prototype.html              Canvas 2D 原型（保留）
-vite.config.ts              三入口构建
-src/
-  app/
-    main.ts                  UI 装配、事件绑定、主循环
-    app.css                  应用界面样式与主题变量
-    Player.ts                播放列表状态、播放控制、切歌、媒体键
-    scanner.ts               目录扫描 / 拖放 / 文件列表归一化（含 isTauri 分支）
-    native.ts                Tauri 桥接：目录选择、invoke 扫描、convertFileSrc
-    metadata.ts              零依赖标签与封面解析
-    store.ts                 IndexedDB 曲库 + localStorage 设置
-    theme.ts                 主题状态、CSS 变量、shader 调色板
-    types.ts                 Track / 主题预设 / 应用选项
-    fs-access.d.ts           File System Access API 类型补充
-  audio/
-    AudioEngine.ts           <audio> → AnalyserNode → GainNode
-    features.ts              十一组参数 + 全曲音量动态范围 + 四频段自适应 onset
-  engine/
-    types.ts                 MusicParams / EngineSettings / 画质档位 / ShaderPalette
-    VisualEngine.ts          渲染器、场景装配、画质自适应、调色板下发
-    TrailStream.ts           4 个频段头点 + 节奏折向 + 视锥内折线几何 + 发光头点
-    CameraRig.ts             近景连续机位 + 四点完整入画
-    SpaceField.ts            无限平铺星尘 + 世界坐标网格
-    PostChain.ts             可选屏幕余晖 + 亮部提取 + 双向高斯 + 合成
-    shaders/*.glsl           14 份 GLSL 源码（Vite ?raw 导入）
-src-tauri/
-  Cargo.toml / build.rs    Rust 工程与 tauri-build
-  src/lib.rs               scan_music_dir 命令 + 本地播放流服务 + Builder/dialog 插件注册
-  src/main.rs              桌面入口（release 不弹控制台窗口）
-  tauri.conf.json          窗口、CSP、asset 协议、NSIS bundle 配置
-  capabilities/default.json  core:default + dialog:allow-open + allow-scan-music-dir
-  icons/                   应用图标（icon.ico 为 Windows 打包必需）
+```bash
+# 推荐：严格按 package-lock.json 安装（也可使用 npm install）
+npm ci
 ```
 
-### 桌面外壳要点
+启动桌面开发模式（自动启动 Vite、编译 Rust debug 版本并打开窗口）：
 
-- WebView2 与 WebKitGTK **都不提供 File System Access API**，所以目录选择与文件读取全部走 Rust 侧 +
-  `protocol-asset`；`@tauri-apps/*` 一律动态 import，浏览器里加载同一份前端不会报错。
-- `dragDropEnabled: false`：wry 的原生拖放会吞掉 `DataTransfer`，关掉才能用前端 `webkitGetAsEntry` 递归展开文件夹。
-- `assetProtocol.scope` 只覆盖常见音乐位置（`$HOME` / `$AUDIO` / 桌面 / 文档 / 下载）；
-  用户自选的任意目录在 `scan_music_dir` 里用 `asset_protocol_scope().allow_directory()` 按需放行。
-- **播放走进程内 127.0.0.1 HTTP 流**：`media_url` 登记文件并返回带 token 的地址，服务端支持 Range，
-  媒体栈按需拉数据、seek 不必整首重下；`<audio>` 因此不需要把整首歌读进内存。
-- **读文件走 asset 协议**（元数据解析 + 整曲离线分析），扫描当次已带 `File`，
-  只有刷新恢复出来的曲目才按需读盘，一次只驻留一首。
-- **播放与分析解耦（`AudioEngine`）**：Web Audio 只做分析、不外放，三级降级
-  （`captureStream` 旁路 → 隐藏 `<audio>` 探针 → `createMediaElementSource` 接管）。
-  正常播放走离线特征时间线，这条链只在离线分析失败时兜底。
-- Windows 特有的扫描语义都收在 `scan_music_dir` 里：读 `FILE_ATTRIBUTE_HIDDEN` / `SYSTEM` 跳过隐藏项、
-  用 `fs::metadata` 跟随 junction（`C:\Users\X\Music` 常是指向别处的链接）并记录已访问真实路径防环、
-  `canonicalize` 的 `\\?\` 前缀统一剥掉，避免路径拼进地址后失效。
+```bash
+npm run tauri dev
+```
 
-## 视觉链（每帧场景 draw + 4~5 个全屏 pass）
+仅在浏览器中调试前端（`http://127.0.0.1:5173`）：
 
-1. 场景（透视摄影机）：屏幕底色 → 3D 世界网格 → 无限平铺星尘 → 四条视锥内折线 → 四个发光头点
-2. `feedback.frag`（**默认跳过**）：可选屏幕余晖，与轨迹保留策略无关
-3. `bright.frag`：亮部提取（阈值 0.30）
-4. `blur.frag`：水平 + 垂直 5-tap 高斯（半分辨率）
-5. `composite.frag`：辉光叠加 + 暗角 + 简易色调映射 → 屏幕
+```bash
+npm run dev
+```
 
-### 分频段节奏决定何时折向、折得多狠
+### 构建 Windows 安装包
 
-`high` 高频 2k–8k · `mid` 中频 500–2k · `lowMid` 中低 160–500 · `bass` 低频 20–160。
-**转向时机只认自己频段的 onset**，不用全局 `beat` / `flux`，也不再用随机计时器：
+```bash
+npm run tauri build
+```
 
-- `features.ts` 对每个频段取**频带内峰值**（不按带宽平均，避免稀释窄带高频瞬态），
-  与各自短时基线（tau 0.07/0.09/0.12/0.16s）和帧间抬升比较，超阈值就发一个 onset 包络
-  （衰减 0.10s、不应期 0.055/0.065/0.08/0.11s）。`AnalyserNode` 平滑降到 0.2 保留瞬态。
-- `TrailStream` 用 onset 包络的**上升沿**触发转向（密节奏时包络不会回落，靠「回落后重新武装」会漏拍）。
-- 折角量级按频段分层：`high 0.70–1.35` / `mid 0.90–1.70` / `lowMid 1.10–2.05` / `bass 1.30–2.45` rad，
-  再乘「折角幅度」增益与 onset 强度；越出前进轴 ±1.65 rad 时重新随机取角，不夹成固定值、不掉头。
-- 基础速度 4.6 单位/秒，实际速度 = `4.6 × (0.18 + loudness×2.15) × 流步速系数`。
-  `loudness` 是**当前音量在整首歌动态范围内的相对位置**，越响越快、越静越慢；
-  `band` / `beat` 不再影响速度，只管转向。实测 `corr(loudness, speed) = 0.997`，全曲最静约 0.8 u/s、最响约 9.7 u/s。
+`npm run tauri build` 会先运行 `tsc --noEmit && vite build` 做类型检查与前端构建，再编译 Rust release 并生成 NSIS 安装包。预期产物位置：
 
-### 四点有界聚集与近景连续机位
+```text
+src-tauri/target/release/waveline-player.exe                         # 可直接运行的 release 程序
+src-tauri/target/release/bundle/nsis/WaveLine Player_0.3.0_x64-setup.exe  # NSIS 安装包
+```
 
-`TrailStream.advance()` 每子步结束后，对四个头点相对**群体质心**的偏移做径向压缩：
-超出 `COHESION_R = 2.0` 的部分只保留 15% 弹性，只动位置，不改 `heading` / 折角 / onset 时机 / 速度公式。
+### 前端脚本一览
 
-`CameraRig` 按**基准视角**的视锥半角反算距离 `radius/half×1.45 + 1.7`，FOV 基准 46°。
-四点完整入画靠四件事：取景中心直接用四头质心 + 群体速度前馈；视线统一瞄准群体中心；
-连续标量 `vantage ∈ [-1,1]` 混合后方 / 贴近 / 前方三套模板（4–7.5s 随机换目标、3.2s tau 过渡、
-四元数 slerp、20 u/s 位移限幅）；每帧按四头最大 `|NDC|` 反算回到 0.80 安全框所需 FOV 并连续趋近。
-实测 25s 宽屏 `maxAbsNDC ≤ 0.93`、420×900 窄屏 `≤ 0.97`。
+| 命令 | 作用 |
+|---|---|
+| `npm run dev` | 启动 Vite 开发服务器（固定 `127.0.0.1:5173`），浏览器直接调试 |
+| `npm run build` | 执行 `tsc --noEmit && vite build`，生成三入口生产前端到 `dist/` |
+| `npm run preview` | 预览已构建的 `dist/` 前端产物 |
+| `npm run tauri dev` | 启动 Tauri 桌面开发窗口 |
+| `npm run tauri build` | 构建 release 可执行文件与 NSIS 安装包（默认仅 `nsis`） |
 
-### 视锥即动态边界：轨迹不累积
+### 调试入口
 
-轨迹是 3D billboard ribbon 几何，不是屏幕拖影，也**不累积历史**：每帧相机更新后把每个点
-`project(camera)` 投到 NDC，超出 `|x|,|y| ≤ 1.08` 或近远平面**当帧立即丢弃**；
-剩下的点重写入预分配数组（单流容量 900，仅作保护）。
-**裁切只作用于轨迹点，四个头点始终完整可见**。
+| 地址 | 用途 |
+|---|---|
+| `http://127.0.0.1:5173/` | 完整播放器主界面 |
+| `http://127.0.0.1:5173/engine.html` | 纯视觉引擎调试页：直接使用实时 `AnalyserNode` 分析链，带参数面板与简化播放列表 |
+| `http://127.0.0.1:5173/prototype.html` | 早期 Canvas 2D 单文件原型：波形线、频谱柱与低频扩散环 |
 
-## 音乐驱动参数
+开发模式下，主页面和调试页还会在浏览器控制台暴露 `window.__waveline`，便于读取渲染器、参数和诊断状态；给页面 URL 加上 `capture` 查询参数（如 `?capture=1`）可让 WebGL 保留绘制缓冲，便于无头截图取证。
 
-`bass` 20–160 · `lowMid` 160–500 · `mid` 500–2k · `high` 2k–8k · `air` 8k–16k
-`rms` 时域能量 · `peak` 频谱峰值 · `flux` 频谱通量 · `beat` 自适应节拍包络 · `centroid` 频谱重心
-`loudness` 当前音量在整首歌动态范围内的相对位置 · `bandBeat[4]` 四频段各自的 onset 包络
+---
 
-频段用快起慢落包络（attack 45ms / release 220ms，按 dt 计算，与帧率无关）；
-全局节拍由低频近期均值 ×1.35 触发、170ms 冷却、160ms 衰减，不是固定阈值。
-右侧面板显示十一项参数、四频段图例（圆点随 onset 脉冲）、四个通道开关与四项增益。
+## 🕹️ 使用方法与快捷键
 
-## 60 FPS 的做法
+1. 打开应用后点击 **「扫描文件夹」** 选择本地音乐目录，或者点击 **「选择文件」**、直接把音频/文件夹拖进窗口。
+2. 首次导入后应用会自动载入曲库第一首（不会自动播放）。点击列表曲目或按空格开始播放。
+3. 第一次播放某首未缓存的歌曲前会先进行整曲离线特征分析，期间播放按钮会暂时禁用，**分析完成后会自动开始播放**；已分析过的曲目随后可直接播放。
+4. 点击顶栏齿轮图标可切换主题、自定义强调色或开关侧栏/信息卡/图例；点击全屏按钮或按 `F` 进入沉浸式舞台。
 
-- 单个全屏 quad 复用；反馈通道关闭时直接跳过该 pass，少一次全屏绘制
-- 轨迹几何预分配 + 有效前缀局部上传、无逐帧对象分配；每帧只做 4×可见点数的 NDC 投影
-- `antialias:false`、无 depth/stencil buffer，后处理自带柔和边缘
-- 帧时间 EMA 驱动三档画质自适应：>20.5ms 降档，<17.6ms 且稳定 180 帧后升档
-- **软件渲染降级**：检测到 WARP / Basic Render Driver / SwiftShader / llvmpipe 或帧时间 >30ms 时
-  关掉界面毛玻璃、浮层改实色。
-  实测无头软件渲染从 16 FPS 回到 60 FPS / 画质高
+### 主播放器快捷键
 
-## 已知边界
+| 按键 | 功能 |
+|---|---|
+| `Space` | 播放 / 暂停（分析期间按下会记录为分析完成后自动播放） |
+| `←` / `→` | 快退 / 快进 5 秒 |
+| `↑` / `↓` | 音量减小 / 增大（每次 0.05） |
+| `F` | 进入 / 退出全屏 |
+| `S` | 开启 / 关闭随机播放 |
+| `L` | 切换循环模式（列表循环 → 单曲循环 → 不循环） |
+| `M` / `K` | 静音切换 |
+| `Esc` | 关闭主题与显示设置抽屉 |
 
-- 音频解码能力取决于 WebView2（Chromium 媒体栈）：支持 mp3 / wav / flac / m4a / aac / ogg / opus / mp4，
-  **不支持 wma / ape / aiff**，扫描白名单已按此收窄，这类文件不会被扫进曲库
-- 首次播放需要一次用户点击才能唤醒 AudioContext（浏览器策略）
-- 目录扫描：桌面端由原生选择器授权、Rust 侧递归；浏览器端 `showDirectoryPicker` 只在 Chromium 系可用，其余走 `webkitdirectory`
-- 系统媒体键：`navigator.mediaSession` 在 WebView2 里存在但**不接 Windows SMTC**，
-  键盘播放键与任务栏媒体浮层不生效（要支持需在 Rust 侧实现 SMTC）
-- 安装包未做代码签名，首次运行会被 SmartScreen 拦一次
-- 桌面端刷新恢复曲库后不会自动载入第一首，需先在列表里点一首再按播放键
-- 无 GPU 或驱动受限时 WebView2 回退到 WARP / Basic Render Driver，画质自适应会降到「低」，
-  并自动关闭界面毛玻璃；不影响播放与可视化功能
+> 焦点位于输入框、搜索框或下拉框时，除 `Esc` 外的快捷键不会触发，避免误操作。
+
+---
+
+## 🧠 视觉与音频架构
+
+### 播放、分析与渲染如何解耦
+
+桌面端把“播放字节流”和“特征分析数据”分成两条独立通道，避免实时分析图接管播放时钟造成变速、卡顿或换歌无声：
+
+```mermaid
+flowchart LR
+  F["本地音频文件"] -->|Rust 扫描 / asset 协议读取| FILE["JS File 对象"]
+  F -->|media_url 注册路径| HTTP["本地回环 HTTP Range 服务<br/>127.0.0.1 随机端口"]
+  HTTP -->|音频流地址| AUDIO["HTMLAudioElement<br/>原生媒体栈解码与外放"]
+  FILE -.->|"HTTP 地址不可用时回退"| BLOB["blob: URL"] --> AUDIO
+
+  FILE -->|arrayBuffer + decodeAudioData| PCM["离线 PCM 解码"]
+  PCM --> FFT["60Hz 逐帧 FFT + 11参数 / 4频段 onset"]
+  FFT --> TL["量化特征时间线 Timeline"]
+  AUDIO --> CT["audio.currentTime"]
+  TL --> SAMPLE["sampleTimeline 线性插值"]
+  CT --> SAMPLE
+
+  AUDIO -->|仅离线分析失败时| LIVE["AudioEngine 实时 AnalyserNode 兜底"] --> MP["MusicParams"]
+  SAMPLE --> MP
+  MP --> ENGINE["VisualEngine<br/>TrailStream + CameraRig + SpaceField"]
+  ENGINE --> POST["PostChain：Feedback / Bloom / 合成"] --> GPU["WebGL 画面"]
+```
+
+### 四频段与四条轨迹
+
+| 流编号 | 绑定频段 | 频率范围 | 折角弧度基础区间 | 色阶位置 |
+|---|---|---|---|---|
+| 0 | `high` 高频 | 2,000–8,000 Hz | `0.70–1.35` rad | 深青 `#4FD8C0` |
+| 1 | `mid` 中频 | 500–2,000 Hz | `0.90–1.70` rad | 浅青绿 `#7FCFB0` |
+| 2 | `lowMid` 中低频 | 160–500 Hz | `1.10–2.05` rad | 米黄 `#C7B778` |
+| 3 | `bass` 低频 | 20–160 Hz | `1.30–2.45` rad | 暖铜 `#E8A85C` |
+
+- **何时转向**：提取每个频带内的峰值做短时基线与帧间抬升检测，生成带冷却与重新武装机制的 `bandBeat` 包络；轨迹只认自己频段 onset 的上升沿，超过 1.6 秒未转向则保底折向一次。转向是瞬时赋值，不插值、不拉直折角。
+- **移动多快**：速度公式为 `4.6 × (0.18 + loudness × 2.15) × 流步速系数`。`loudness` 来自全曲非静音 RMS 的 10%/90% 分位区间，因此副歌响度位置决定速度，而频带能量只影响亮度与脉冲。
+- **为什么不跑出画面**：四点相对群体质心超出 2.0 半径的部分只保留 15% 弹性；相机按四头质心和群体速度平滑跟随；每帧检查四点最大 NDC，需要时平滑放宽 FOV（46°–72°）。
+
+### 软件分层
+
+```mermaid
+flowchart TB
+  subgraph UI["界面层（WebView2 / 浏览器）"]
+    HTML["index.html + src/app/main.ts + app.css"]
+  end
+  subgraph APP["业务层（src/app）"]
+    P["Player.ts 播放与曲库状态"]
+    SC["scanner.ts 扫描归一化"]
+    M["metadata.ts 标签/封面解析"]
+    ST["store.ts IndexedDB / localStorage"]
+    TH["theme.ts 主题与调色板"]
+    N["native.ts Tauri 桥接"]
+  end
+  subgraph AU["音频特征层（src/audio）"]
+    T["timeline.ts 离线 FFT 时间线"]
+    F["features.ts 参数与 onset 算法"]
+    A["AudioEngine.ts 实时兜底链"]
+  end
+  subgraph EN["可视化引擎（src/engine）"]
+    V["VisualEngine.ts 渲染编排与画质"]
+    TR["TrailStream.ts 轨迹模拟与裁剪"]
+    C["CameraRig.ts 连续相机"]
+    S["SpaceField.ts 星尘与网格"]
+    PC["PostChain.ts 后处理"]
+  end
+  subgraph RS["Rust 桌面外壳（src-tauri）"]
+    R["lib.rs：scan_music_dir / media_url / HTTP 流服务"]
+  end
+
+  HTML --> APP
+  P --> T & A
+  T & A --> F
+  HTML --> V
+  V --> TR & C & S & PC
+  SC --> N
+  P --> M & N
+  N -->|IPC invoke / asset fetch / localhost HTTP| R
+```
+
+---
+
+## 📁 项目结构
+
+```text
+├── index.html                  完整播放器主入口
+├── engine.html                 视觉引擎调试页入口
+├── prototype.html              早期 Canvas 2D 单文件原型
+├── package.json / vite.config.ts / tsconfig.json
+├── src/
+│   ├── app/                    主界面装配、播放状态、扫描、标签解析、存储、主题与 Tauri 桥接
+│   │   ├── main.ts             UI 装配、事件绑定、全屏与 rAF 主循环
+│   │   ├── Player.ts           播放列表、切歌、离线分析调度、Media Session
+│   │   ├── scanner.ts          桌面/浏览器/拖放扫描归一化
+│   │   ├── metadata.ts         零依赖标签与封面解析
+│   │   ├── native.ts           Tauri 动态桥接（IPC、asset 读文件）
+│   │   ├── store.ts            IndexedDB 曲库与 localStorage 设置
+│   │   └── theme.ts            主题预设、CSS 变量与 shader 调色板
+│   ├── audio/                  离线时间线、特征提取、实时分析兜底
+│   │   ├── timeline.ts         自实现 radix-2 FFT 与 60Hz 时间线
+│   │   ├── features.ts         11 个参数与 4 个频段 onset 算法
+│   │   └── AudioEngine.ts      capture / probe / element 实时分析链
+│   ├── engine/                 Three.js 场景、轨迹、相机、空间层、后处理与 14 份 GLSL
+│   └── main.ts                 engine.html 调试页脚本
+└── src-tauri/                  Rust 桌面外壳与 Tauri 配置
+    ├── src/lib.rs              scan_music_dir、media_url、本地 HTTP Range 服务与启动逻辑
+    ├── tauri.conf.json         窗口、CSP、asset scope、NSIS 与 WebView2 安装配置
+    ├── capabilities/           主窗口权限声明
+    └── icons/                  Windows 多尺寸 icon.ico 与 PNG 资源
+```
+
+### 核心开源依赖
+
+- **桌面与系统**：Tauri `2.9.5`（`protocol-asset`）、Tauri CLI `2.9.5`、`tauri-plugin-dialog` `2.4.2`（Rust/JS 均锁定对应版本）、WebView2、NSIS。
+- **前端与渲染**：Three.js `0.170.0`、TypeScript `5.6.3`、Vite `5.4.11`；原生 HTML/CSS。
+- **序列化与存储**：`serde` / `serde_json`（Rust）、浏览器原生 IndexedDB 与 localStorage。
+- 不使用 React、PixiJS、Electron、FFmpeg/TagLib 第三方绑定、AudioWorklet 或 Web Worker。
+
+---
+
+## 🔒 隐私与安全设计
+
+- **音频不离开本机**：应用不包含上传音乐或调用远端曲库服务的代码。
+- **桌面播放只走回环地址**：进程内媒体流服务仅绑定 `127.0.0.1` 临时端口，URL 包含进程级 token 和内部文件编号，支持 HTTP `Range` 按需读取。
+- **文件读取有范围约束**：前端通过 Tauri `asset:` 协议读取文件，范围受静态 scope（Home、音乐、桌面、文档、下载目录）加上用户扫描时动态授权目录的共同控制。
+- **前端权限与 CSP**：主窗口只授予必要的 capability（核心能力、窗口全屏、目录打开对话框和两个自定义命令权限），并配置了限制外部连接与资源来源的 Content Security Policy。
+- **渲染与存储本地化**：主题和曲库数据写入 WebView2 自身的 IndexedDB / localStorage，不建立外部账号系统。
+
+---
+
+## ⚠️ 已知限制与使用须知
+
+在把项目分享给用户前，建议了解以下边界（均来自当前代码实现）：
+
+1. **平台与格式边界**
+   - 当前只配置并支持 Windows + NSIS 打包（早期 Linux RPM 版本已作为历史形态结束）。浏览器模式可用于调试，但目录扫描能力取决于浏览器。
+   - 目录扫描白名单为 `mp3 / wav / flac / m4a / aac / ogg / opus / mp4` 共 8 种扩展名，不提供 `wma / ape / aiff` 转码。文件选择或拖放时，MIME 以 `audio/` 开头的其他音频也可能进入列表，能否播放最终取决于目标机器上的 WebView2 媒体解码器。
+2. **首次播放离线分析**
+   - 未缓存的曲目需要先做整曲离线分析再自动开始有声播放（短曲很快，长无损曲会稍慢）；分析期间界面与轨迹动画仍可正常交互。
+   - 超过 15 分钟的曲目设计上会转入实时分析，但预检查依赖解析出的曲目时长；部分 MP3/Ogg 首次载入时标签阶段尚未算出时长，超长保护可能延后，极长曲目会占用较多内存。
+   - 暂停音乐时特征采样位置会停住，但视觉模拟不会完全静止——轨迹和镜头仍会按当前参数继续缓缓运动。
+3. **曲库恢复的适用范围**
+   - 通过 **「扫描文件夹」** 加入的曲目记录了绝对路径（或浏览器文件句柄），恢复后通常可以再次播放；其中位于 Home/音乐/桌面/文档/下载之外磁盘目录的曲目，**重启应用后如恢复播放失败，请重新点击「扫描文件夹」选择一次原目录**以刷新本进程的文件访问授权。
+   - 通过 **「选择文件」、拖放或非 `showDirectoryPicker` 目录兜底**加入的曲目没有持久化文件句柄或路径，刷新后点「恢复上次曲库」只会恢复它们的列表元数据与封面，需要重新导入文件才能播放。
+   - 应用启动后默认显示空曲库，需要手动点击左下角 **「恢复上次曲库」**。
+4. **系统级集成与安装**
+   - 播放器使用标准 Web Media Session API；Windows 原生 SMTC（系统媒体浮层/部分硬件媒体键）尚未做 Rust 原生桥接，文件关联、单实例与窗口位置记忆也尚未实现。
+   - NSIS 安装包目前未做代码签名，Windows SmartScreen 可能显示未知发布者提示。
+   - 目标电脑缺少 WebView2 Runtime 时，安装包会在安装过程中联网下载安装引导组件。
+
+---
+
+## 🤝 参与开发与二次开发提示
+
+- 四个频段顺序在 `src/engine/types.ts`（`STREAM_BANDS`）、`src/audio/features.ts` 和 `src/engine/TrailStream.ts` 之间是固定契约：`high / mid / lowMid / bass`，调整时不要改变顺序映射。
+- 扫描上限（3000 首、8 层深度）和扩展名白名单在前端 `src/app/scanner.ts` 与 Rust `src-tauri/src/lib.rs` 各有一份常量，修改时需要两边同步。
+- Rust 自定义命令的 `scan_music_dir` 权限由 `src-tauri/build.rs` 自动生成，`media_url` 权限定义在 `src-tauri/permissions/media_url.toml`；若新增 IPC 命令，请同步配置权限文件并放入主窗口 capability。
+- `src/engine/` 只消费 `MusicParams` 和 `EngineSettings`，不反向依赖 `src/app/`。如果想替换播放后端或接入其他音源，只需保证每帧提供符合契约的 `MusicParams` 给 `VisualEngine.render()`。
+
+---
+
+## 📄 License
+
+项目源码中的 `src-tauri/Cargo.toml` 声明为 **MIT**，打包配置版权字段同样为 MIT。当前仓库尚未附带根目录 `LICENSE` 文件，正式公开分发前建议补充标准 MIT License 文本，并整理第三方依赖许可证声明。
