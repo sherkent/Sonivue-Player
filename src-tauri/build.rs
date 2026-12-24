@@ -3,7 +3,12 @@ fn main() {
   // allow-scan-music-dir / allow-read-text-file 等，capability 才能引用它们。
   tauri_build::try_build(
     tauri_build::Attributes::new().app_manifest(
-      tauri_build::AppManifest::new().commands(&["scan_music_dir", "scan_audio_paths", "read_text_file"]),
+      tauri_build::AppManifest::new().commands(&[
+        "scan_music_dir",
+        "scan_audio_paths",
+        "read_text_file",
+        "set_close_to_tray",
+      ]),
     ),
   )
   .expect("failed to run tauri build script")

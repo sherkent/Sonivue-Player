@@ -15,6 +15,12 @@ export interface MusicParams {
   bandBeat: [number, number, number, number];
   time: number;      // 秒
   dt: number;        // 帧间隔，秒
+  /** 播放位置（秒）。由 Player 填写，音频特征层不产出；缺省按 0 处理 */
+  songTime?: number;
+  /** 是否正在播放；缺省视为播放中（纯视觉调试页没有播放器） */
+  playing?: boolean;
+  /** 未来约 2 秒内的拍点（歌曲时间升序，最多 4 个）；只有离线时间线可用，实时链为空 */
+  futureBeats?: number[];
 }
 
 export const PARAM_KEYS = [

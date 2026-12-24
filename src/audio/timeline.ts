@@ -301,6 +301,34 @@ export async function analyzeAudio(
   return { fps: FPS, frames, duration, data: data8, floorDb, ceilDb };
 }
 
+/** 拍点判定阈值（0..255 量化后的 beat 包络），约对应 0.38 */
+const BEAT_PEAK = 96;
+/** 相邻两个拍点最小间隔，防止同一拍的上升沿与峰顶被算成两次 */
+const BEAT_MIN_GAP = 0.18;
+
+/**
+ * 前瞻拍点：把 [songTime, songTime + span] 内的 beat 包络局部峰按歌曲时间写进 out。
+ * 视觉侧靠它把起跳时刻倒排到「下一拍 − 腾空时长」，而不是等拍子到了再反应。
+ */
+export function peekBeats(tl: Timeline, songTime: number, span: number, out: number[]): void {
+  out.length = 0;
+  const from = Math.max(1, Math.floor(songTime * tl.fps));
+  const to = Math.min(tl.frames - 2, Math.ceil((songTime + span) * tl.fps));
+  const d = tl.data;
+  let last = -10;
+  for (let f = from; f <= to; f++) {
+    const v = d[f * STRIDE + 8];
+    if (v < BEAT_PEAK) continue;
+    // 局部峰：比前后都高才算一次拍，避免把整段包络的斜坡全当成拍点
+    if (v < d[(f - 1) * STRIDE + 8] || v < d[(f + 1) * STRIDE + 8]) continue;
+    const t = f / tl.fps;
+    if (t - last < BEAT_MIN_GAP) continue;
+    last = t;
+    out.push(t);
+    if (out.length >= 4) break;
+  }
+}
+
 /** 按播放位置取一帧（相邻帧线性插值），写入复用的 out，避免每帧分配对象 */
 export function sampleTimeline(
   tl: Timeline,

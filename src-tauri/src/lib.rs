@@ -2,10 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::Manager;
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// 与 src/app/scanner.ts 的 MAX_DEPTH / MAX_FILES 保持一致
 const MAX_DEPTH: usize = 8;
@@ -430,8 +433,9 @@ fn read_text_file(path: String) -> Result<tauri::ipc::Response, String> {
 /// 首次进入时记住原样式，退出时原样还回去（0 表示还没保存过）。
 static IMMERSIVE_STYLE: AtomicIsize = AtomicIsize::new(0);
 
-#[tauri::command]
-fn set_immersive_window(window: tauri::Window, on: bool) -> Result<(), String> {
+/// 沉浸全屏样式开关的实际实现。命令与「关窗隐藏」路径共用：
+/// 隐藏到托盘前必须先还原样式，否则从托盘恢复的是无边框、无法拖动的窗口。
+fn apply_immersive(window: &tauri::Window, on: bool) -> Result<(), String> {
   use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, WS_BORDER,
@@ -472,11 +476,77 @@ fn set_immersive_window(window: tauri::Window, on: bool) -> Result<(), String> {
   Ok(())
 }
 
+#[tauri::command]
+fn set_immersive_window(window: tauri::Window, on: bool) -> Result<(), String> {
+  apply_immersive(&window, on)
+}
+
+/// 「关闭窗口时最小化到系统托盘」。唯一事实来源是前端的 localStorage，
+/// 这里只是把它镜像成一个能在关窗回调里同步读到的值，不做持久化。
+static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn set_close_to_tray(on: bool) {
+  CLOSE_TO_TRAY.store(on, Ordering::Relaxed);
+}
+
+/// 把主窗口从托盘/最小化状态拉回前台
+fn show_main(app: &AppHandle) {
+  if let Some(w) = app.get_webview_window("main") {
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+  }
+}
+
+/// 建托盘图标与右键菜单。全部在 Rust 侧完成，前端不调用任何 tray/menu API。
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+  let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+  let hide = MenuItem::with_id(app, "hide", "隐藏到托盘", true, None::<&str>)?;
+  let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+  let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
+  // 用 32x32.png 而不是 default_window_icon()：bundle.icon 只配了 .ico，解它还要额外开 image-ico
+  let icon = Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
+  TrayIconBuilder::with_id("main")
+    .icon(icon)
+    .tooltip("WaveLine Player")
+    .menu(&menu)
+    // Windows 默认左键也弹菜单，关掉它才能「左键点击 = 显示窗口」
+    .show_menu_on_left_click(false)
+    .on_menu_event(|app, event| match event.id.as_ref() {
+      "show" => show_main(app),
+      "hide" => {
+        if let Some(w) = app.get_webview_window("main") {
+          let _ = w.hide();
+        }
+      }
+      // app.exit 绕过 CloseRequested，天然不受「关闭到托盘」拦截
+      "quit" => app.exit(0),
+      _ => {}
+    })
+    .on_tray_icon_event(|tray, event| {
+      if let TrayIconEvent::Click {
+        button: MouseButton::Left,
+        button_state: MouseButtonState::Up,
+        ..
+      } = event
+      {
+        show_main(tray.app_handle());
+      }
+    })
+    .build(app)?;
+  Ok(())
+}
+
 pub fn run() {
   if let Some(srv) = start_media_server() {
     let _ = MEDIA_SERVER.set(srv);
   }
   tauri::Builder::default()
+    // 必须是第一个注册的插件：第二次启动要在其余插件初始化前就把新进程挡掉
+    .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+      show_main(app);
+    }))
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
     .invoke_handler(tauri::generate_handler![
@@ -484,8 +554,28 @@ pub fn run() {
       scan_audio_paths,
       media_url,
       read_text_file,
-      set_immersive_window
+      set_immersive_window,
+      set_close_to_tray
     ])
+    .setup(|app| {
+      build_tray(app.handle())?;
+      Ok(())
+    })
+    .on_window_event(|window, event| {
+      if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        if window.label() == "main" && CLOSE_TO_TRAY.load(Ordering::Relaxed) {
+          // 拦截后进程与 WebView2 都留着，音频与系统媒体会话继续可用；
+          // 真正的退出走托盘菜单的 app.exit(0)，不经过这条路径。
+          api.prevent_close();
+          // 沉浸态下窗口是 WS_POPUP 且几何被拉成全屏：先还原样式再隐藏，
+          // 否则从托盘恢复出来的是无边框、拖不动的窗口。
+          let _ = apply_immersive(window, false);
+          // 让前端把 fullscreen / savedGeom 这些本地状态一并复位
+          let _ = window.emit("tray://hidden", ());
+          let _ = window.hide();
+        }
+      }
+    })
     .run(tauri::generate_context!())
     .expect("error while running tauri application")
 }

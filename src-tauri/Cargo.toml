@@ -1,6 +1,6 @@
 [package]
 name = "waveline-player"
-version = "0.5.1"
+version = "0.6.0"
 description = "WaveLine 可视化音乐播放器"
 edition = "2021"
 rust-version = "1.77.2"
@@ -18,9 +18,12 @@ path = "src/main.rs"
 tauri-build = { version = "=2.5.3", features = [] }
 
 [dependencies]
-tauri = { version = "=2.9.5", features = ["protocol-asset"] }
+tauri = { version = "=2.9.5", features = ["protocol-asset", "tray-icon", "image-png"] }
 tauri-plugin-dialog = "=2.4.2"
 tauri-plugin-opener = "2"
+# 纯 Rust 插件（无对应 JS 包），不受「Rust crate 与 JS 包版本必须一致」约束。
+# 注册顺序必须排在其他插件之前，见 lib.rs 的 run()。
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 版本与 Cargo.lock 里 tauri 传递依赖的 windows 一致，避免重复下载与 HWND 类型不匹配

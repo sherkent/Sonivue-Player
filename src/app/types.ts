@@ -1,4 +1,6 @@
 /** 曲库中的一首歌。可序列化字段能直接进 IndexedDB；运行时字段用 | null 兜底。 */
+import type { VisualModeId } from '../engine/modes/types';
+
 export interface Track {
   id: string;
   name: string;          // 去扩展名的文件名
@@ -47,6 +49,8 @@ export interface AppOptions {
   inspector: boolean;
   now: boolean;
   legend: boolean;
+  /** 可视化模式：trails = 四频段轨迹（默认），hop = 浮空柱跳跃 */
+  visualMode: VisualModeId;
   /** 歌词层（屏幕空间 DOM，不参与 WebGL 管线） */
   lyrics: boolean;
   /** 歌词时间偏移（秒）：正数表示歌词延后出现，用于对齐来源不准的 .lrc */
@@ -56,10 +60,14 @@ export interface AppOptions {
   palette: boolean;
   /** 全屏时用页面自绘指针替代系统光标（默认关闭） */
   cursor: boolean;
+  /** 关闭窗口时隐藏到系统托盘（默认关闭，即关闭窗口直接退出） */
+  closeToTray: boolean;
 }
 
 export const DEFAULT_OPTIONS: AppOptions = {
   rail: true, inspector: true, now: true, legend: true, lyrics: true, palette: true, cursor: false,
+  closeToTray: false,
+  visualMode: 'trails',
   lyricOffset: 0, lyricScale: 1,
 };
 
@@ -107,3 +115,4 @@ export const THEME_PRESETS: ThemePreset[] = [
 ];
 
 export type { ShaderPalette } from '../engine/types';
+export type { VisualModeId };

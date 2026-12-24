@@ -6,13 +6,13 @@ import blurFrag from './shaders/blur.frag.glsl?raw';
 import compositeFrag from './shaders/composite.frag.glsl?raw';
 import type { MusicParams, EngineSettings } from './types';
 
-function makeRT(w: number, h: number): THREE.WebGLRenderTarget {
+function makeRT(w: number, h: number, depth = false): THREE.WebGLRenderTarget {
   const rt = new THREE.WebGLRenderTarget(Math.max(2, w), Math.max(2, h), {
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
     format: THREE.RGBAFormat,
     type: THREE.UnsignedByteType,
-    depthBuffer: false,
+    depthBuffer: depth,
     stencilBuffer: false,
   });
   rt.texture.generateMipmaps = false;
@@ -78,7 +78,10 @@ export class PostChain {
       depthTest: false, depthWrite: false,
     });
 
-    this.sceneRT = makeRT(w, h);
+    // 只有场景 RT 需要深度：三维场景模式要靠它做遮挡。轨迹模式的材质全部
+    // depthTest/depthWrite:false，多一份深度附件对它们没有任何影响，所以这里常开，
+    // 不按模式重建 RT（depthBuffer 是创建期属性，按模式切换只能维护两套目标）。
+    this.sceneRT = makeRT(w, h, true);
     this.prevRT = makeRT(w, h);
     this.nextRT = makeRT(w, h);
     this.brightRT = makeRT(Math.max(2, w >> 1), Math.max(2, h >> 1));

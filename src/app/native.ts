@@ -138,6 +138,20 @@ export async function readTextFile(path: string): Promise<string | null> {
   }
 }
 
+/**
+ * 把「关闭窗口时最小化到托盘」的偏好推给 Rust。
+ * Rust 只把它镜像成一个原子量，供关窗回调同步读取；唯一事实来源仍是 localStorage。
+ */
+export async function setCloseToTray(on: boolean): Promise<void> {
+  const core = await coreApi();
+  if (!core) return;
+  try {
+    await core.invoke('set_close_to_tray', { on });
+  } catch (e) {
+    console.warn('[native] 同步托盘选项失败', e);
+  }
+}
+
 /** 单个文件读失败返回 null，不阻断整次扫描 */
 export async function fileFromNative(entry: NativeEntry): Promise<File | null> {
   const core = await coreApi();

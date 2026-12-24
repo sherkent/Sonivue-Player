@@ -19,6 +19,7 @@
     "allow-scan-audio-paths",
     "allow-read-text-file",
     "allow-media-url",
-    "allow-set-immersive-window"
+    "allow-set-immersive-window",
+    "allow-set-close-to-tray"
   ]
 }

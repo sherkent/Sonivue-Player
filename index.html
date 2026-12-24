@@ -27,6 +27,8 @@
     rootEl.dataset.legend = flag('legend');
     rootEl.dataset.lyric = flag('lyrics');
     rootEl.dataset.cursor = saved.cursor === true ? 'drawn' : 'system';
+    /* 可视化模式只影响场景与图例语义，首帧就得对，否则会先闪一下轨迹图例 */
+    rootEl.dataset.viz = saved.visualMode === 'hop' ? 'hop' : 'trails';
   } catch (e) {}
 </script>
 <link rel="stylesheet" href="/src/app/app.css">
@@ -175,7 +177,14 @@
         </div>
       </section>
 
-      <div class="viz-legend" id="bands" aria-label="四条轨迹绑定的频段"></div>
+      <!-- 图例按可视化模式二选一：四频段图例是轨迹专属，跳跃模式只说明音乐到动作的映射 -->
+      <div class="viz-legend viz-legend-trails" id="bands" aria-label="四条轨迹绑定的频段"></div>
+      <div class="viz-legend viz-legend-hop" aria-label="跳跃模式的音乐映射">
+        <span class="legend-chip"><span class="legend-dot"></span><b>节拍</b> 跳跃</span>
+        <span class="legend-chip"><span class="legend-dot"></span><b>低频</b> 柱高</span>
+        <span class="legend-chip"><span class="legend-dot"></span><b>音量</b> 力度</span>
+        <span class="legend-chip"><span class="legend-dot"></span><b>高频</b> 粒子</span>
+      </div>
     </main>
 
     <!-- 右：音乐驱动参数与引擎通道 -->
@@ -188,8 +197,10 @@
       </div>
       <div class="inspector-scroll">
         <section class="sect">
-          <h3>四频段轨迹</h3>
-          <p class="sect-note">每个点只认自己频段的节拍折向，圆点随该频段的 onset 脉冲。</p>
+          <h3 class="viz-only-trails">四频段轨迹</h3>
+          <p class="sect-note viz-only-trails">每个点只认自己频段的节拍折向，圆点随该频段的 onset 脉冲。</p>
+          <h3 class="viz-only-hop">跳跃映射</h3>
+          <p class="sect-note viz-only-hop">节拍推动角色跳向下一根柱子并压在拍上，低频塑造脚下的世界，全曲相对音量决定起跳力度，高频点亮周围空间。</p>
           <div id="bandRows" class="bands"></div>
         </section>
         <section class="sect">
@@ -294,6 +305,13 @@
     </section>
     <section class="sect">
       <h3>显示内容</h3>
+      <div class="field">
+        <label>可视化模式</label>
+        <div class="viz-modes" role="radiogroup" aria-label="可视化模式">
+          <label><input type="radio" name="visualMode" value="trails" checked><span>四频段轨迹</span></label>
+          <label><input type="radio" name="visualMode" value="hop"><span>浮空柱跳跃</span></label>
+        </div>
+      </div>
       <div class="option-list">
         <label><input type="checkbox" id="optRail" checked><span>曲库侧栏</span></label>
         <label><input type="checkbox" id="optInspector" checked><span>引擎状态栏</span></label>
@@ -319,8 +337,17 @@
         <span><kbd>空格</kbd> 播放 / 暂停</span><span><kbd>← →</kbd> 快退 / 快进 5 秒</span>
         <span><kbd>↑ ↓</kbd> 音量</span><span><kbd>F</kbd> 全屏</span>
         <span><kbd>S</kbd> 随机</span><span><kbd>L</kbd> 循环</span>
+        <span><kbd>V</kbd> 切换可视化</span><span><kbd>M</kbd> 静音</span>
       </div>
       <button class="btn" id="btnResetSettings" type="button">恢复默认设置</button>
+    </section>
+
+    <section class="sect">
+      <h3>窗口与托盘</h3>
+      <div class="option-list">
+        <label><input type="checkbox" id="optCloseToTray"><span>关闭窗口时最小化到系统托盘</span></label>
+      </div>
+      <p class="sect-note">开启后点关闭不会退出，音乐在后台继续播放；退出请用托盘图标右键「退出」。仅在桌面版生效。</p>
     </section>
   </div>
 </aside>

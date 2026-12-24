@@ -1,28 +1,32 @@
 import * as THREE from 'three';
-import quadVert from './shaders/quad.vert.glsl?raw';
-import backgroundFrag from './shaders/background.frag.glsl?raw';
-import { TrailStream } from './TrailStream';
-import { SpaceField } from './SpaceField';
-import { CameraRig } from './CameraRig';
 import { PostChain } from './PostChain';
+import { TrailMode } from './modes/TrailMode';
+import { HopMode } from './modes/hop/HopMode';
+import type { VisualMode, VisualModeId } from './modes/types';
 import {
   DEFAULT_SETTINGS, QUALITY_LEVELS,
   type EngineSettings, type MusicParams, type ShaderPalette,
 } from './types';
 
+/**
+ * 渲染宿主：canvas / renderer / DPR / 三档画质自适应 / 后处理 / 采样统计。
+ * 「画什么」全部交给 VisualMode，宿主不假设任何场景结构。
+ */
 export class VisualEngine {
   readonly renderer: THREE.WebGLRenderer;
   readonly settings: EngineSettings = { ...DEFAULT_SETTINGS };
-  readonly rig: CameraRig;
-  readonly trails: TrailStream;
   onStats?: (fps: number, quality: string) => void;
   /** 帧时间吃紧或软件渲染时通知 UI 关掉毛玻璃，避免合成开销压垮 WebGL 帧 */
   onLowFx?: (low: boolean) => void;
   readonly softwareRenderer: boolean;
 
-  private scene = new THREE.Scene();
-  private backgroundMat: THREE.ShaderMaterial;
-  private space: SpaceField;
+  /** 活动场景 */
+  private mode: VisualMode;
+  private modeId: VisualModeId = 'trails';
+  /** 已经创建过的场景全部常驻：轨迹模式切开后要重烧 150 帧预热，重建等于切回必空场 */
+  private modes = new Map<VisualModeId, VisualMode>();
+  /** 主题可能在模式创建之前就推过调色板，这里缓存一份用于新场景初始化 */
+  private palette: ShaderPalette | null = null;
   private post: PostChain;
 
   private width = 1;
@@ -36,6 +40,8 @@ export class VisualEngine {
   constructor(canvas: HTMLCanvasElement) {
     // ?capture=1 只用于无头浏览器取证：保留绘制缓冲，便于 toDataURL 导出 GPU 帧
     const capture = typeof location !== 'undefined' && new URLSearchParams(location.search).has('capture');
+    // 这里的 depth 只作用于默认帧缓冲：最终画面是 PostChain 用全屏 quad 合成到屏幕的，
+    // 不需要深度；场景深度由 sceneRT 自己的深度附件提供。
     this.renderer = new THREE.WebGLRenderer({
       canvas, antialias: false, alpha: false, stencil: false, depth: false,
       powerPreference: 'high-performance', preserveDrawingBuffer: capture,
@@ -50,27 +56,7 @@ export class VisualEngine {
 
     this.width = Math.max(2, window.innerWidth);
     this.height = Math.max(2, window.innerHeight);
-    this.rig = new CameraRig(this.width / this.height);
-
-    this.backgroundMat = new THREE.ShaderMaterial({
-      vertexShader: quadVert, fragmentShader: backgroundFrag,
-      uniforms: {
-        uBass: { value: 0 }, uBeat: { value: 0 },
-        uFlux: { value: 0 }, uCentroid: { value: 0 },
-        uBase: { value: new THREE.Vector3(0.043, 0.059, 0.071) },
-        uHaloCool: { value: new THREE.Vector3(0.20, 0.72, 0.62) },
-        uHaloWarm: { value: new THREE.Vector3(0.72, 0.58, 0.32) },
-      },
-      depthTest: false, depthWrite: false,
-    });
-    const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.backgroundMat);
-    bg.frustumCulled = false;
-    bg.renderOrder = -10;
-    this.scene.add(bg);
-
-    this.space = new SpaceField();
-    this.trails = new TrailStream();
-    this.scene.add(this.space.group, this.trails.group);
+    this.mode = this.ensureMode(this.modeId);
 
     const q = QUALITY_LEVELS[this.qIndex];
     const rw = Math.round(this.width * q.dpr * q.rtScale);
@@ -81,10 +67,32 @@ export class VisualEngine {
     window.addEventListener('resize', () => {
       this.width = Math.max(2, window.innerWidth);
       this.height = Math.max(2, window.innerHeight);
-      this.rig.setAspect(this.width / this.height);
+      // 常驻的非活动场景也要跟着改宽高比，切回来时不会是被拉伸的旧画面
+      const aspect = this.width / this.height;
+      this.modes.forEach((m) => m.setAspect(aspect));
       this.applyQuality();
     });
     this.watchDpr();
+  }
+
+  /** 惰性创建并常驻：每个场景一生只建一次，切开再切回不重置状态 */
+  private ensureMode(id: VisualModeId): VisualMode {
+    const cached = this.modes.get(id);
+    if (cached) return cached;
+    const created: VisualMode = id === 'hop' ? new HopMode(this.width / this.height) : new TrailMode(this.width / this.height);
+    if (this.palette) created.setPalette(this.palette);
+    created.setQuality(QUALITY_LEVELS[this.qIndex]);
+    this.modes.set(id, created);
+    return created;
+  }
+
+  get currentMode(): VisualModeId { return this.modeId; }
+
+  /** 切换可视化模式：只换渲染目标场景，renderer / 后处理 / 画质档位都不重建 */
+  setMode(id: VisualModeId): void {
+    if (id === this.modeId && this.modes.has(id)) return;
+    this.mode = this.ensureMode(id);
+    this.modeId = id;
   }
 
   /** 显示器像素比：Windows 上 125% / 150% 缩放很常见，跨屏拖动时还会变 */
@@ -104,16 +112,10 @@ export class VisualEngine {
   get dpr(): number { return this.renderer.getPixelRatio(); }
   get qualityName(): string { return QUALITY_LEVELS[this.qIndex].name; }
 
-  /** 主题联动：一次更新背景光晕、轨迹/头点、星尘与网格的配色 */
+  /** 主题联动：缓存一份并转发给活动场景，后来创建的场景用同一份初始化 */
   setPalette(p: ShaderPalette): void {
-    const b = this.backgroundMat.uniforms;
-    (b.uBase.value as THREE.Vector3).set(p.base[0], p.base[1], p.base[2]);
-    (b.uHaloCool.value as THREE.Vector3).set(p.halo[0], p.halo[1], p.halo[2]);
-    (b.uHaloWarm.value as THREE.Vector3).set(
-      p.warm[0] * 0.78, p.warm[1] * 0.88, p.warm[2] * 0.90,
-    );
-    this.trails.setPalette(p.cool, p.warm);
-    this.space.setPalette(p.cool, p.warm);
+    this.palette = p;
+    this.mode.setPalette(p);
   }
 
   private applyQuality(): void {
@@ -125,35 +127,15 @@ export class VisualEngine {
     const rw = Math.round(this.width * dpr * q.rtScale);
     const rh = Math.round(this.height * dpr * q.rtScale);
     this.post.setSize(rw, rh);
-    this.space.setQuality(q.particleScale);
+    this.mode.setQuality(q);
     this.lastQualityChangeFrame = this.frames;
-  }
-
-  private updateUniforms(p: MusicParams): void {
-    const s = this.settings;
-    const b = this.backgroundMat.uniforms;
-    b.uBass.value = p.bass * s.sensitivity;
-    b.uBeat.value = p.beat * s.sensitivity;
-    b.uFlux.value = p.flux * s.sensitivity;
-    b.uCentroid.value = p.centroid;
-
-    // 顺序要紧：先推进头点，再让摄影机跟上，用新视锥裁掉出画的轨迹，最后更新空间参照层
-    this.trails.update(p, s, this.dpr);
-    this.rig.update(
-      this.trails.heads, this.trails.forward, Math.min(0.05, Math.max(0.001, p.dt)), s.camLag,
-      this.trails.viewCenter,
-    );
-    this.trails.cull(this.rig.camera);
-    this.space.update(p, s, this.dpr, this.rig.camera.position, this.rig.centroidPos);
-    this.trails.visible = s.lines;
-    this.space.visible = s.particles;
   }
 
   /** 每帧调用；dtMs 是真实 rAF 间隔，用于自适应画质与 FPS 统计 */
   render(p: MusicParams, dtMs: number): void {
-    this.updateUniforms(p);
+    this.mode.update(p, this.settings, this.dpr);
     this.renderer.setRenderTarget(this.post.sceneRT);
-    this.renderer.render(this.scene, this.rig.camera);
+    this.renderer.render(this.mode.scene, this.mode.camera);
     this.post.render(p, this.settings);
     this.adapt(dtMs);
   }
@@ -186,5 +168,13 @@ export class VisualEngine {
   private updateLowFx(v: boolean): void {
     this.lowFx = v;
     if (this.onLowFx) this.onLowFx(v);
+  }
+
+  /** 完整销毁链：后处理 → 所有常驻场景 → renderer。模式切换与将来的热更新都依赖它 */
+  dispose(): void {
+    this.post.dispose();
+    this.modes.forEach((m) => m.dispose());
+    this.modes.clear();
+    this.renderer.dispose();
   }
 }

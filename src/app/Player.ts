@@ -1,5 +1,5 @@
 import { AudioEngine } from '../audio/AudioEngine';
-import { analyzeAudio, sampleTimeline, type Timeline } from '../audio/timeline';
+import { analyzeAudio, peekBeats, sampleTimeline, type Timeline } from '../audio/timeline';
 import { emptyParams, type MusicParams } from '../engine/types';
 import { readTrackMetadata, releaseCover } from './metadata';
 import { isTauri, fileFromNative, mediaUrl } from './native';
@@ -50,6 +50,8 @@ export class Player {
   /** 分析期间被拦下的播放请求：时间线就绪后自动开始，不用用户再点一次 */
   private playAfterAnalysis = false;
   private paramsOut: MusicParams = emptyParams();
+  /** 前瞻拍点复用数组：每帧重写，避免给渲染循环制造垃圾 */
+  private futureBeats: number[] = [];
   private idleParams: MusicParams = { ...emptyParams(), loudness: 0.45 };
 
   constructor(el: HTMLAudioElement, audio: AudioEngine, hooks: PlayerHooks) {
@@ -409,18 +411,27 @@ export class Player {
   sampleParams(renderTime: number, dt: number): MusicParams {
     const id = this.currentId;
     const tl = id ? this.timelines.get(id) : null;
+    let p: MusicParams;
     if (tl) {
       sampleTimeline(tl, this.currentTime, renderTime, dt, this.paramsOut);
-      return this.paramsOut;
+      p = this.paramsOut;
+    } else if (id && this.timelineFailed.has(id) && this.audio.ctx) {
+      // 兜底实时链：分析失败或超长曲目。没有未来数据，视觉侧只能按上升沿触发
+      p = this.audio.read(renderTime, dt);
+    } else {
+      // 分析尚未完成：先给中性参数，避免用实时链把「换歌前的最静」写进判断
+      p = this.idleParams;
+      p.time = renderTime;
+      p.dt = dt;
     }
-    // 分析尚未完成：先给中性参数，避免用实时链把「换歌前的最静」写进判断
-    if (id && this.timelineFailed.has(id) && this.audio.ctx) {
-      return this.audio.read(renderTime, dt);
-    }
-    const idle = this.idleParams;
-    idle.time = renderTime;
-    idle.dt = dt;
-    return idle;
+    // 这三项让视觉侧能把起跳倒排到拍点上：播放位置、是否在播、未来 2 秒的拍点
+    p.songTime = this.currentTime;
+    p.playing = !this.el.paused && !this.el.ended;
+    const beats = this.futureBeats;
+    if (tl) peekBeats(tl, p.songTime, 2.2, beats);
+    else beats.length = 0;
+    p.futureBeats = beats;
+    return p;
   }
 
   play(): void { this.togglePlay(true); }

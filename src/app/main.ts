@@ -6,11 +6,11 @@ import {
   DEFAULT_SETTINGS, type ParamKey, type StreamBand,
 } from '../engine/types';
 import { Player } from './Player';
-import { isTauri } from './native';
+import { isTauri, setCloseToTray } from './native';
 import { scanDirectory, scanDropped, scanDroppedNative, fromFileList } from './scanner';
 import { saveLibrary, loadLibrary, clearLibrary } from './store';
 import { applyTheme, loadThemeState, presetById, saveThemeState } from './theme';
-import { DEFAULT_OPTIONS, THEME_PRESETS, type ScannedFile, type Track } from './types';
+import { DEFAULT_OPTIONS, THEME_PRESETS, type ScannedFile, type Track, type VisualModeId } from './types';
 import { loadLyrics, lyricIndexAt, type LyricTimeline } from './lyrics';
 import { openUrl } from '@tauri-apps/plugin-opener';
 // 版本号直接取 package.json，避免关于界面与打包配置各写一份
@@ -52,6 +52,9 @@ const settings = visual ? visual.settings : { ...DEFAULT_SETTINGS };
 /* ── 主题 ── */
 const themeState = loadThemeState(DEFAULT_OPTIONS);
 applyTheme(themeState, visual);
+// 可视化模式：先写 dataset 让 CSS 首帧就位，再让引擎切到存档里的场景
+document.documentElement.dataset.viz = themeState.options.visualMode;
+visual?.setMode(themeState.options.visualMode);
 // 软件渲染（llvmpipe / SwiftShader）下毛玻璃合成会把帧时间拖到 60ms+，直接降级
 document.documentElement.dataset.lowfx = visual?.softwareRenderer ? 'on' : 'off';
 if (visual) visual.onLowFx = (low) => { document.documentElement.dataset.lowfx = low ? 'on' : 'off'; };
@@ -663,10 +666,11 @@ $('btnResetAccent').addEventListener('click', () => {
   syncSettingsUI();
 });
 /** 只列布尔型选项：AppOptions 里还有 lyricOffset 这种数值项，不能进勾选表 */
-type BooleanOption = 'rail' | 'inspector' | 'now' | 'legend' | 'lyrics' | 'palette' | 'cursor';
+type BooleanOption = 'rail' | 'inspector' | 'now' | 'legend' | 'lyrics' | 'palette' | 'cursor' | 'closeToTray';
 const optionInputs: Array<[string, BooleanOption]> = [
   ['optRail', 'rail'], ['optInspector', 'inspector'], ['optNow', 'now'],
   ['optLegend', 'legend'], ['optLyrics', 'lyrics'], ['optPalette', 'palette'], ['optCursor', 'cursor'],
+  ['optCloseToTray', 'closeToTray'],
 ];
 optionInputs.forEach(([id, key]) => {
   const el = $(id) as HTMLInputElement;
@@ -675,8 +679,47 @@ optionInputs.forEach(([id, key]) => {
     applyTheme(themeState, visual);
     // 歌词层被隐藏后行高与偏移都会失效，重新显示时按当前行重新居中
     if (key === 'lyrics' && lyric) requestAnimationFrame(centerLyricLine);
+    // 关窗行为由 Rust 侧拦截，改完立刻同步，避免面板显示与真实行为脱节
+    if (key === 'closeToTray') {
+      void setCloseToTray(el.checked);
+      if (el.checked) setStatus('关闭窗口后将隐藏到系统托盘；退出请用托盘图标右键「退出」');
+    }
   });
 });
+
+/**
+ * 切换可视化模式：硬切一次并压黑淡入。两套场景不做交叉混合 —— 它们的深度与混合
+ * 假设相反，在后处理里叠两帧只会得到互相污染的残余。
+ */
+function applyVisualMode(id: VisualModeId, animate = true): void {
+  const changed = themeState.options.visualMode !== id;
+  themeState.options.visualMode = id;
+  document.documentElement.dataset.viz = id;
+  saveThemeState(themeState);
+  syncSettingsUI();
+  if (!visual) return;
+  if (changed && animate) {
+    const canvas = $('gl');
+    canvas.classList.add('viz-swap');
+    visual.setMode(id);
+    requestAnimationFrame(() => canvas.classList.remove('viz-swap'));
+  } else {
+    visual.setMode(id);
+  }
+}
+document.querySelectorAll<HTMLInputElement>('input[name="visualMode"]').forEach((el) => {
+  el.addEventListener('change', () => {
+    if (!el.checked) return;
+    applyVisualMode(el.value as VisualModeId);
+    setStatus('可视化：' + (el.value === 'hop' ? '浮空柱跳跃' : '四频段轨迹'));
+  });
+});
+/** 快捷键 V：在两种场景之间来回切 */
+function toggleVisualMode(): void {
+  const next: VisualModeId = themeState.options.visualMode === 'hop' ? 'trails' : 'hop';
+  applyVisualMode(next);
+  setStatus('可视化：' + (next === 'hop' ? '浮空柱跳跃' : '四频段轨迹'));
+}
 /* 歌词时间偏移：正数表示歌词延后出现。只存选项，不触发调色板重算 */
 const lyricOffsetInput = $('lyricOffset') as HTMLInputElement;
 lyricOffsetInput.addEventListener('input', () => {
@@ -713,6 +756,10 @@ $('btnResetSettings').addEventListener('click', () => {
   themeState.options = { ...DEFAULT_OPTIONS };
   applyTheme(themeState, visual);
   syncSettingsUI();
+  // 默认值要真的推回 Rust，否则重置后关窗仍是隐藏到托盘
+  if (isTauri()) void setCloseToTray(themeState.options.closeToTray);
+  // 恢复默认时必须真的切回默认场景，否则面板显示与画面对不上
+  applyVisualMode(themeState.options.visualMode);
 });
 function syncSettingsUI(): void {
   document.querySelectorAll<HTMLButtonElement>('.theme-btn').forEach((b) => {
@@ -722,12 +769,17 @@ function syncSettingsUI(): void {
   accentColor.value = a;
   $('accentOut').textContent = themeState.accent ? a.toUpperCase() : '跟随预设';
   optionInputs.forEach(([id, key]) => { ($(id) as HTMLInputElement).checked = themeState.options[key]; });
+  document.querySelectorAll<HTMLInputElement>('input[name="visualMode"]').forEach((el) => {
+    el.checked = el.value === themeState.options.visualMode;
+  });
   lyricOffsetInput.value = String(themeState.options.lyricOffset);
   $('lyricOffsetOut').textContent = themeState.options.lyricOffset.toFixed(1) + ' s';
   lyricScaleInput.value = String(themeState.options.lyricScale);
   $('lyricScaleOut').textContent = Math.round(themeState.options.lyricScale * 100) + '%';
 }
 syncSettingsUI();
+// 关窗行为最终由 Rust 侧的 CloseRequested 拦截决定，启动时把本地偏好推一次
+if (isTauri()) void setCloseToTray(themeState.options.closeToTray);
 $('btnCollapseRail').addEventListener('click', () => {
   themeState.options.rail = false; applyTheme(themeState, visual); syncSettingsUI();
 });
@@ -846,6 +898,23 @@ async function toggleFullscreen(): Promise<void> {
 }
 $('btnFullscreen').addEventListener('click', () => { void toggleFullscreen(); });
 document.addEventListener('fullscreenchange', () => applyFullscreen(!!document.fullscreenElement));
+/**
+ * Rust 侧「关窗隐藏」会先强制还原窗口样式再隐藏。这边必须同步复位本地状态，
+ * 否则从托盘恢复后 UI 仍停在「全屏中」，而 savedGeom 还指向隐藏前的全屏几何。
+ */
+if (isTauri()) {
+  void (async () => {
+    try {
+      const { listen } = await import('@tauri-apps/api/event');
+      await listen('tray://hidden', () => {
+        savedGeom = null;
+        applyFullscreen(false);
+      });
+    } catch (e) {
+      console.warn('[main] 托盘隐藏事件订阅失败', e);
+    }
+  })();
+}
 ['mousemove', 'keydown', 'pointerdown'].forEach((ev) =>
   window.addEventListener(ev, () => { if (fullscreen) armIdle(); }, { passive: true }));
 
@@ -927,6 +996,7 @@ document.addEventListener('keydown', (e) => {
     case 'KeyF': void $('btnFullscreen').click(); break;
     case 'KeyS': player.toggleShuffle(); break;
     case 'KeyL': player.cycleRepeat(); break;
+    case 'KeyV': toggleVisualMode(); break;
     case 'KeyM': case 'KeyK': player.toggleMute(); break;
   }
 });
