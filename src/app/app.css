@@ -157,6 +157,7 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .item-remove{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:24px;height:24px;display:grid;place-items:center;border:0;border-radius:6px;background:var(--surface-2);color:var(--muted);opacity:0;transition:opacity 150ms ease,color 150ms ease}
 .list-row:hover .item-remove,.item-remove:focus-visible{opacity:1}
 .item-remove:hover{color:var(--danger)}
+.item-remove svg{width:14px;height:14px}
 
 /* ── 中栏舞台 ── */
 /* 舞台是浮层的定位容器：宽度可查询，超出的浮层一律裁掉，不能把中栏撑破 */
@@ -236,8 +237,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .seek-buffer{position:absolute;left:0;top:10px;height:4px;border-radius:999px;background:var(--line);width:0%;pointer-events:none}
 .seek-track input[type=range]{position:relative;z-index:1;margin:0}
 .time{font-size:var(--step-small);color:var(--muted);flex:none}
-.vol-wrap{display:flex;align-items:center;gap:8px;width:132px;flex:none;color:var(--muted)}
+.vol-wrap{display:flex;align-items:center;gap:8px;width:172px;flex:none;color:var(--muted)}
 .vol-wrap input[type=range]{margin:0}
+.vol-pct{font-size:var(--step-small);color:var(--muted);flex:none;width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 .dock-foot{display:flex;justify-content:space-between;gap:16px;font-size:var(--step-small);color:var(--muted);border-top:1px solid var(--line);padding-top:8px}
 .dock-foot #status[data-state="err"]{color:var(--danger)}
 .shortcuts{opacity:.8;text-align:right}
@@ -274,7 +276,7 @@ input[type=file]{display:none}
 /* ── 响应式 ── */
 @media (max-width:1200px){
   .dock-main{gap:12px}
-  .vol-wrap{width:110px}
+  .vol-wrap{width:146px}
 }
 @media (max-width:980px){
   .shortcuts{display:none}

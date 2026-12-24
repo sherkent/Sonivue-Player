@@ -279,7 +279,7 @@ flowchart TB
 ### 核心开源依赖
 
 - **桌面与系统**：Tauri `2.9.5`（`protocol-asset`）、Tauri CLI `2.9.5`、`tauri-plugin-dialog` `2.4.2`（Rust/JS 均锁定对应版本）、WebView2、NSIS。
-- **前端与渲染**：Three.js `0.170.0`、TypeScript `5.6.3`、Vite `5.4.11`；原生 HTML/CSS。
+- **前端与渲染**：Three.js `0.170.0`、TypeScript `5.6.3`、Vite `5.4.11`；原生 HTML/CSS；UI 图标路径数据来自 Phosphor Icons（MIT，仅以 `<symbol>` 形式内联在 `index.html`，不是 npm 依赖）。
 - **序列化与存储**：`serde` / `serde_json`（Rust）、浏览器原生 IndexedDB 与 localStorage。
 - 不使用 React、PixiJS、Electron、FFmpeg/TagLib 第三方绑定、AudioWorklet 或 Web Worker。
 
@@ -332,4 +332,4 @@ flowchart TB
 
 你可以自由使用、修改、分发本项目，**包括商用和闭源二次开发**；需要遵守的义务是：保留版权、许可与 NOTICE 声明，并在修改过的文件中说明改动；同时获得贡献者的显式专利授权，软件按“现状”提供、不附带担保。
 
-第三方依赖各自遵循自己的许可证（如 Three.js 为 MIT、Tauri 为 Apache-2.0/MIT 双许可），均与 Apache-2.0 兼容；分发二进制时建议一并附上依赖许可证清单。
+第三方依赖各自遵循自己的许可证（如 Three.js 为 MIT、Phosphor Icons 为 MIT、Tauri 为 Apache-2.0/MIT 双许可），均与 Apache-2.0 兼容；分发二进制时建议一并附上依赖许可证清单。

@@ -75,6 +75,10 @@ function fmtTime(s: number): string {
 function fmtSize(b: number): string {
   return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 }
+/** 切换 sprite 图标：只改 <use> 的 href，不动外层 <svg id>，保证既有元素引用一直有效 */
+function setIcon(id: string, name: string): void {
+  $(id).querySelector('use')?.setAttribute('href', '#' + name);
+}
 
 /* ── 参数面板（右栏） ── */
 const meterEls = new Map<ParamKey, { value: HTMLElement; bar: HTMLElement }>();
@@ -213,7 +217,7 @@ function renderList(): void {
     rm.className = 'item-remove';
     rm.setAttribute('aria-label', '从曲库移除 ' + t.title);
     rm.title = '从曲库移除';
-    rm.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="width:14px;height:14px"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    rm.innerHTML = '<svg aria-hidden="true"><use href="#ph-x"/></svg>';
     rm.addEventListener('click', (e) => { e.stopPropagation(); player.remove(t.id); void persist(); });
     li.append(btn, rm);
     host.appendChild(li);
@@ -263,9 +267,7 @@ function renderTime(): void {
 }
 function renderTransport(): void {
   const playing = !player.paused;
-  $('playIcon').innerHTML = playing
-    ? '<path d="M7 5h4v14H7zm6 0h4v14h-4z"/>'
-    : '<path d="M8 5v14l11-7z"/>';
+  setIcon('playIcon', playing ? 'ph-pause-fill' : 'ph-play-fill');
   // 分析期间不放声音：整曲离线解码与原生播放解码互相抢资源，是换歌无声/爆音的来源
   const busy = player.analyzing;
   const playBtn = $('play') as HTMLButtonElement;
@@ -283,9 +285,8 @@ function renderTransport(): void {
   rp.title = '循环模式 (L)：' + ({ all: '列表循环', one: '单曲循环', off: '不循环' })[player.repeat];
 
   vol.value = String(player.volume);
-  $('volIcon').innerHTML = player.volume === 0
-    ? '<path d="M4 9v6h4l5 4V5L8 9H4zm12 2 4 4m0-4-4 4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/>'
-    : '<path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/>';
+  $('volPct').textContent = Math.round(player.volume * 100) + '%';
+  setIcon('volIcon', player.volume === 0 ? 'ph-speaker-x-fill' : 'ph-speaker-high-fill');
   $('btnMute').setAttribute('aria-label', player.volume === 0 ? '取消静音' : '静音');
 }
 
@@ -585,9 +586,7 @@ const rootEl = document.documentElement;
 function paintFullscreen(on: boolean): void {
   rootEl.dataset.fullscreen = String(on);
   $('btnFullscreen').setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
-  $('fsIcon').innerHTML = on
-    ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
-    : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>';
+  setIcon('fsIcon', on ? 'ph-corners-in' : 'ph-corners-out');
 }
 /** 幂等：状态没变就不动 DOM */
 function applyFullscreen(on: boolean): void {
