@@ -16,6 +16,8 @@ export interface Track {
   channels: number;
   format: string;
   coverMime: string;
+  /** 内嵌歌词原文（LRC 文本，来自 ID3 USLT/SYLT、Vorbis LYRICS、MP4 ©lyr；空串表示没有） */
+  lyricsText: string;
   /** 封面图片字节；blob URL 由运行时生成，不落库 */
   coverBlob: Blob | null;
   /** FileSystemFileHandle 可结构化克隆，恢复曲库时用它重新 getFile() */
@@ -45,13 +47,20 @@ export interface AppOptions {
   inspector: boolean;
   now: boolean;
   legend: boolean;
+  /** 歌词层（屏幕空间 DOM，不参与 WebGL 管线） */
+  lyrics: boolean;
+  /** 歌词时间偏移（秒）：正数表示歌词延后出现，用于对齐来源不准的 .lrc */
+  lyricOffset: number;
+  /** 歌词字号缩放（0.8–2.0，1 为基准）：只乘在 --lyric-size 上，保留响应式 clamp */
+  lyricScale: number;
   palette: boolean;
   /** 全屏时用页面自绘指针替代系统光标（默认关闭） */
   cursor: boolean;
 }
 
 export const DEFAULT_OPTIONS: AppOptions = {
-  rail: true, inspector: true, now: true, legend: true, palette: true, cursor: false,
+  rail: true, inspector: true, now: true, legend: true, lyrics: true, palette: true, cursor: false,
+  lyricOffset: 0, lyricScale: 1,
 };
 
 /** 主题预设：界面变量由 CSS 的 [data-theme] 提供，这里只管可视化调色板与展示信息 */

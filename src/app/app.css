@@ -195,6 +195,46 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .legend-chip b{color:var(--ink);font-variant-numeric:tabular-nums}
 :root[data-legend="off"] .viz-legend{display:none}
 
+/* ── 歌词层 ──
+   屏幕空间 DOM 浮层，不进 WebGL 管线；也刻意不用 backdrop-filter：
+   lowFx 降级会全局关掉毛玻璃，歌词块会从半透明突然变成实底。
+   颜色不取 --ink：纸白主题的 --ink 是深色，而舞台永远是深底。 */
+.lyric{
+  position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);
+  width:min(720px,86%);pointer-events:none;text-align:center;
+  --lyric-size:calc(clamp(17px,1.5vw,22px) * var(--lyric-scale,1));
+  --lyric-line:1.62;
+}
+.lyric-window{
+  position:relative;overflow:hidden;height:calc(var(--lyric-size) * 11.2);
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 18%,#000 82%,transparent 100%);
+  mask-image:linear-gradient(to bottom,transparent 0,#000 18%,#000 82%,transparent 100%);
+}
+.lyric-track{transition:transform 420ms cubic-bezier(.22,.61,.36,1);will-change:transform}
+/* 拖动字号时关掉重新居中的过渡，否则每帧重算都会再起一段动画，看起来"黏着走" */
+.lyric.is-resizing .lyric-track{transition:none}
+.lyric-line{
+  margin:0;padding:calc(var(--lyric-size) * .28) 0;
+  font-size:var(--lyric-size);font-weight:600;line-height:var(--lyric-line);
+  color:#E8F2F0;opacity:.3;transform:scale(.97);
+  transition:opacity 260ms ease,transform 320ms ease;
+}
+.lyric-line.is-active{
+  opacity:1;color:#F6FCFB;transform:scale(1);
+  text-shadow:0 2px 16px rgba(0,0,0,.78);
+  filter:drop-shadow(0 0 14px var(--accent));
+}
+.lyric-line em{
+  display:block;margin-top:2px;font-style:normal;font-weight:400;
+  font-size:calc(var(--lyric-size) * .74);color:#B9CFCB;opacity:.85;
+}
+/* 逐字：未唱到的字压暗，唱到的字点亮并带一抹强调色光晕。
+   只切 color/text-shadow，不做布局，逐字不会触发重排。 */
+.lyric-line .w{color:rgba(232,242,240,.52);transition:color 160ms ease,text-shadow 160ms ease}
+.lyric-line .w.is-sung{color:#F8FDFC;text-shadow:0 0 14px var(--accent)}
+.lyric-line:not(.is-active) .w.is-sung{text-shadow:none}
+:root[data-lyric="off"] .lyric{display:none}
+
 /* ── 右栏参数 ── */
 .sect h3{margin:0;font-size:var(--step-small);font-weight:600;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
 .sect-note{margin:10px 0 0;font-size:var(--step-small);color:var(--muted);line-height:1.6}
@@ -352,8 +392,11 @@ input[type=file]{display:none}
 :root[data-fullscreen="true"][data-idle="true"] .dock,
 :root[data-fullscreen="true"][data-idle="true"] .now-card,
 :root[data-fullscreen="true"][data-idle="true"] .viz-legend{opacity:0;pointer-events:none}
+/* 歌词是沉浸态的主体内容：idle 时只压暗，不淡出 */
+:root[data-fullscreen="true"][data-idle="true"] .lyric{opacity:.72}
 :root[data-fullscreen="true"] .topbar,:root[data-fullscreen="true"] .dock,
-:root[data-fullscreen="true"] .now-card,:root[data-fullscreen="true"] .viz-legend{transition:opacity 400ms ease}
+:root[data-fullscreen="true"] .now-card,:root[data-fullscreen="true"] .viz-legend,
+:root[data-fullscreen="true"] .lyric{transition:opacity 400ms ease}
 /* 沉浸态自绘指针（默认关闭，设置里可开）：系统硬件光标平面在整屏窗口上
    会多画一个指针、并把呈现压到 ~76fps，关掉系统光标后恢复 120fps。 */
 :root[data-fullscreen="true"][data-cursor="drawn"] *{cursor:none!important}
@@ -370,6 +413,7 @@ input[type=file]{display:none}
   .now-card{left:12px;right:12px;width:auto}
   .viz-legend{left:12px;right:12px;max-width:none;justify-content:flex-start}
   .center-hint{width:calc(100% - 24px)}
+  .lyric{width:calc(100% - 28px);top:58%}
 }
 
 @media (prefers-reduced-motion:reduce){

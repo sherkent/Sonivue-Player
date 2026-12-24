@@ -17,3 +17,7 @@ Desktop.ini
 # ── 本地环境配置 ──
 .env
 .env.local
+
+# ── 分发成品 ──
+# 安装包与便携版走 GitHub Release 附件，不再入库（历史上已提交过的二进制仍留在旧提交里）
+/release/

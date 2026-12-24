@@ -197,6 +197,7 @@ export class Player {
       sampleRate: m?.sampleRate || 0, channels: m?.channels || 0,
       format: m?.format || (s.file.name.split('.').pop() || '').toUpperCase(),
       coverMime: m?.coverMime || '',
+      lyricsText: m?.lyrics || '',
       coverBlob,
       handle: s.handle,
       srcPath: s.srcPath ?? null,

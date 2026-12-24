@@ -1,5 +1,5 @@
 import type { ScannedFile } from './types';
-import { isTauri, pickMusicDir, scanMusicDir, fileFromNative } from './native';
+import { isTauri, pickMusicDir, scanMusicDir, scanAudioPaths, fileFromNative, type NativeEntry } from './native';
 
 /** 与 Rust 侧 AUDIO_EXTENSIONS 保持一致：只收 WebView2 能解码的格式 */
 const AUDIO_EXT = /\.(mp3|wav|flac|m4a|aac|ogg|opus|mp4)$/i;
@@ -50,6 +50,24 @@ async function walkHandle(
   }
 }
 
+/** Rust 侧条目 → ScannedFile：一次只读 4 个，避免整库 FLAC 全量驻留内存 */
+async function readNativeEntries(
+  entries: NativeEntry[], onProgress?: (n: number) => void,
+): Promise<ScannedFile[]> {
+  const files: ScannedFile[] = [];
+  for (let i = 0; i < entries.length; i += 4) {
+    const batch = entries.slice(i, i + 4);
+    const built = await Promise.all(batch.map(async (e): Promise<ScannedFile | null> => {
+      const file = await fileFromNative(e);
+      return file ? { file, path: e.path, handle: null, srcPath: e.path } : null;
+    }));
+    for (const f of built) if (f) files.push(f);
+    if (onProgress) onProgress(files.length);
+  }
+  if (onProgress) onProgress(files.length);
+  return files;
+}
+
 export interface ScanResult {
   files: ScannedFile[];
   dirHandle: FileSystemDirectoryHandle | null;
@@ -71,18 +89,7 @@ export async function scanDirectory(
     const dir = await pickMusicDir();
     if (!dir) return null; // 用户取消选择器
     const entries = (await scanMusicDir(dir)).slice(0, MAX_FILES);
-    const files: ScannedFile[] = [];
-    // 一次只读 4 个，避免整库 FLAC 全量驻留内存
-    for (let i = 0; i < entries.length; i += 4) {
-      const batch = entries.slice(i, i + 4);
-      const built = await Promise.all(batch.map(async (e): Promise<ScannedFile | null> => {
-        const file = await fileFromNative(e);
-        return file ? { file, path: e.path, handle: null, srcPath: e.path } : null;
-      }));
-      for (const f of built) if (f) files.push(f);
-      if (onProgress) onProgress(files.length);
-    }
-    if (onProgress) onProgress(files.length);
+    const files = await readNativeEntries(entries, onProgress);
     const parts = dir.split(/[\\/]/).filter(Boolean);
     return { files: sortFiles(files), dirHandle: null, dirName: parts[parts.length - 1] || '本地文件夹', dirPath: dir };
   }
@@ -185,6 +192,16 @@ export async function scanDropped(dt: DataTransfer): Promise<ScannedFile[]> {
     }
   }
   return sortFiles(out);
+}
+
+/**
+ * 桌面端拖放：Tauri 原生拖放给的是真实路径，因此拖进来的曲目和扫描进来的完全等价
+ * —— 能走本地流播放，也能按路径找同名 .lrc 歌词。浏览器侧拿不到路径，只能用下面的
+ * HTML5 版本（srcPath 为 null）。
+ */
+export async function scanDroppedNative(paths: string[]): Promise<ScannedFile[]> {
+  const entries = (await scanAudioPaths(paths)).slice(0, MAX_FILES);
+  return sortFiles(await readNativeEntries(entries));
 }
 
 export function fromFileList(list: FileList | File[]): ScannedFile[] {

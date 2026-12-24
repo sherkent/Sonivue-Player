@@ -16,6 +16,8 @@
     "dialog:allow-open",
     "opener:default",
     "allow-scan-music-dir",
+    "allow-scan-audio-paths",
+    "allow-read-text-file",
     "allow-media-url",
     "allow-set-immersive-window"
   ]

@@ -25,6 +25,7 @@
     rootEl.dataset.inspector = flag('inspector');
     rootEl.dataset.now = flag('now');
     rootEl.dataset.legend = flag('legend');
+    rootEl.dataset.lyric = flag('lyrics');
     rootEl.dataset.cursor = saved.cursor === true ? 'drawn' : 'system';
   } catch (e) {}
 </script>
@@ -168,6 +169,12 @@
         </div>
       </section>
 
+      <section class="lyric" id="lyric" aria-label="歌词" hidden>
+        <div class="lyric-window" id="lyricWindow">
+          <div class="lyric-track" id="lyricTrack"></div>
+        </div>
+      </section>
+
       <div class="viz-legend" id="bands" aria-label="四条轨迹绑定的频段"></div>
     </main>
 
@@ -292,8 +299,17 @@
         <label><input type="checkbox" id="optInspector" checked><span>引擎状态栏</span></label>
         <label><input type="checkbox" id="optNow" checked><span>歌曲信息与封面</span></label>
         <label><input type="checkbox" id="optLegend" checked><span>四频段图例</span></label>
+        <label><input type="checkbox" id="optLyrics" checked><span>歌词</span></label>
         <label><input type="checkbox" id="optPalette" checked><span>主题色同步到可视化轨迹</span></label>
         <label><input type="checkbox" id="optCursor"><span>全屏使用自绘指针</span></label>
+      </div>
+      <div class="field">
+        <label for="lyricOffset">歌词时间偏移 <output id="lyricOffsetOut">0.0 s</output></label>
+        <input type="range" id="lyricOffset" min="-2" max="2" step="0.1" value="0" aria-label="歌词时间偏移">
+      </div>
+      <div class="field">
+        <label for="lyricScale">歌词字号 <output id="lyricScaleOut">100%</output></label>
+        <input type="range" id="lyricScale" min="0.8" max="2" step="0.05" value="1" aria-label="歌词字号">
       </div>
     </section>
     <section class="sect">

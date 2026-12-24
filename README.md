@@ -6,7 +6,7 @@
 
 把本地音乐文件夹变成一座会随旋律折转前进的舞台：四条轨迹各自倾听一个频段的鼓点，速度跟随全曲强弱起伏，近景摄影机在轨迹后方、贴近与前方之间平滑游走。
 
-![Version](https://img.shields.io/badge/version-0.4.0-4FD8C0?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.5.1-4FD8C0?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows-67A8F5?style=flat-square)
 ![Tauri](https://img.shields.io/badge/Tauri-2.9.5-24C8DB?style=flat-square)
 ![Three.js](https://img.shields.io/badge/Three.js-0.170.0-black?style=flat-square)
@@ -39,7 +39,7 @@ WaveLine Player 是一款面向 **Windows** 的本地可视化音乐播放器，
 ### 本地曲库与播放
 
 - **三种扫描路径**：桌面端使用原生目录选择器 + Rust 递归扫描；Chromium 浏览器使用 File System Access API；不支持的浏览器自动退回目录输入框。
-- **拖拽导入**：支持拖入多个音频文件，也支持拖入整个文件夹（通过目录 entry 递归展开）。
+- **拖拽导入**：支持拖入多个音频文件，也支持拖入整个文件夹；桌面端走 Tauri 原生拖放（拿到绝对路径，可流播并读取同名 `.lrc`），浏览器端通过目录 entry 递归展开。
 - **零第三方库解析标签与封面**：纯 TypeScript 按偏移读取文件，支持：
   - ID3v2.2 / 2.3 / 2.4、ID3v1
   - MP4 / M4A（`moov` / `ilst`）
@@ -64,6 +64,7 @@ WaveLine Player 是一款面向 **Windows** 的本地可视化音乐播放器，
 ### 界面与体验
 
 - **五套主题预设**：深青舞台、午夜蓝、暖铜、森绿、纸白界面，支持自定义强调色；主题色同步下发到轨迹、头点、星尘、网格与背景光晕的着色器 uniforms。
+- **同步歌词层**：屏幕空间 DOM 叠加层（不进 WebGL），支持行级高亮与逐字（增强型 A2 `<ts>` 词块与内联逐字）；歌词优先取音频同目录的同名 `.lrc`，没有则退回标签内嵌歌词（ID3 `USLT`/`SYLT`、Vorbis `LYRICS`、MP4 `©lyr`）；设置里可开关歌词层、做 ±2 秒时间偏移微调，并调节歌词字号（80%–200%）。
 - **窗口级全屏与沉浸模式**：桌面端优先调用 Tauri 窗口全屏（覆盖系统标题栏），失败回退 HTML Fullscreen；全屏隐藏两侧栏，静止 3.2 秒后淡出控制浮层。
 - **低配置/无独显友好**：WebGL 初始化失败时主界面自动降级为可用的纯音乐播放器。
 
@@ -116,7 +117,7 @@ npm run tauri build
 
 ```text
 src-tauri/target/release/waveline-player.exe                         # 可直接运行的 release 程序
-src-tauri/target/release/bundle/nsis/WaveLine Player_0.4.0_x64-setup.exe  # NSIS 安装包
+src-tauri/target/release/bundle/nsis/WaveLine Player_0.5.1_x64-setup.exe  # NSIS 安装包
 ```
 
 ### 前端脚本一览
@@ -146,7 +147,7 @@ src-tauri/target/release/bundle/nsis/WaveLine Player_0.4.0_x64-setup.exe  # NSIS
 1. 打开应用后点击 **「扫描文件夹」** 选择本地音乐目录，或者点击 **「选择文件」**、直接把音频/文件夹拖进窗口。
 2. 首次导入后应用会自动载入曲库第一首（不会自动播放）。点击列表曲目或按空格开始播放。
 3. 第一次播放某首未缓存的歌曲前会先进行整曲离线特征分析，期间播放按钮会暂时禁用，**分析完成后会自动开始播放**；已分析过的曲目随后可直接播放。
-4. 点击顶栏齿轮图标可切换主题、自定义强调色或开关侧栏/信息卡/图例；点击全屏按钮或按 `F` 进入沉浸式舞台。
+4. 点击顶栏齿轮图标可切换主题、自定义强调色，或开关七项显示内容（曲库侧栏、引擎状态栏、歌曲信息与封面、四频段图例、歌词、主题色同步、自绘指针），并可拖动「歌词时间偏移」滑杆做 ±2 秒微调、拖动「歌词字号」滑杆在 80%–200% 之间缩放歌词；点击全屏按钮或按 `F` 进入沉浸式舞台。
 
 ### 主播放器快捷键
 
@@ -232,7 +233,7 @@ flowchart TB
     PC["PostChain.ts 后处理"]
   end
   subgraph RS["Rust 桌面外壳（src-tauri）"]
-    R["lib.rs：scan_music_dir / media_url / HTTP 流服务"]
+    R["lib.rs：scan_music_dir / scan_audio_paths / read_text_file / media_url / HTTP 流服务"]
   end
 
   HTML --> APP
@@ -260,6 +261,7 @@ flowchart TB
 │   │   ├── Player.ts           播放列表、切歌、离线分析调度、Media Session
 │   │   ├── scanner.ts          桌面/浏览器/拖放扫描归一化
 │   │   ├── metadata.ts         零依赖标签与封面解析
+│   │   ├── lyrics.ts           LRC 解析（行级 / 逐字）与歌词来源
 │   │   ├── native.ts           Tauri 动态桥接（IPC、asset 读文件）
 │   │   ├── store.ts            IndexedDB 曲库与 localStorage 设置
 │   │   └── theme.ts            主题预设、CSS 变量与 shader 调色板
@@ -270,7 +272,7 @@ flowchart TB
 │   ├── engine/                 Three.js 场景、轨迹、相机、空间层、后处理与 14 份 GLSL
 │   └── main.ts                 engine.html 调试页脚本
 └── src-tauri/                  Rust 桌面外壳与 Tauri 配置
-    ├── src/lib.rs              scan_music_dir、media_url、本地 HTTP Range 服务与启动逻辑
+    ├── src/lib.rs              scan_music_dir、scan_audio_paths、read_text_file、media_url、本地 HTTP Range 服务与启动逻辑
     ├── tauri.conf.json         窗口、CSP、asset scope、NSIS 与 WebView2 安装配置
     ├── capabilities/           主窗口权限声明
     └── icons/                  Windows 多尺寸 icon.ico 与 PNG 资源
@@ -289,8 +291,8 @@ flowchart TB
 
 - **音频不离开本机**：应用不包含上传音乐或调用远端曲库服务的代码。
 - **桌面播放只走回环地址**：进程内媒体流服务仅绑定 `127.0.0.1` 临时端口，URL 包含进程级 token 和内部文件编号，支持 HTTP `Range` 按需读取。
-- **文件读取有范围约束**：前端通过 Tauri `asset:` 协议读取文件，范围受静态 scope（Home、音乐、桌面、文档、下载目录）加上用户扫描时动态授权目录的共同控制。
-- **前端权限与 CSP**：主窗口只授予必要的 capability（核心能力、窗口全屏、目录打开对话框和两个自定义命令权限），并配置了限制外部连接与资源来源的 Content Security Policy。
+- **文件读取有范围约束**：前端通过 Tauri `asset:` 协议读取文件，范围受静态 scope（Home、音乐、桌面、文档、下载目录）加上用户扫描时动态授权目录的共同控制。旁挂 `.lrc` 走单独的 `read_text_file` 命令，只接受 `.lrc` / `.txt` 且上限 512 KB，刻意不受 asset scope 约束（scope 在恢复曲库后已失效，否则歌词会静默读不到）。
+- **前端权限与 CSP**：主窗口只授予必要的 capability（核心能力、窗口全屏、目录打开对话框和 5 个自定义命令权限，共 16 条权限项），并配置了限制外部连接与资源来源的 Content Security Policy。
 - **渲染与存储本地化**：主题和曲库数据写入 WebView2 自身的 IndexedDB / localStorage，不建立外部账号系统。
 
 ---
@@ -308,7 +310,8 @@ flowchart TB
    - 暂停音乐时特征采样位置会停住，但视觉模拟不会完全静止——轨迹和镜头仍会按当前参数继续缓缓运动。
 3. **曲库恢复的适用范围**
    - 通过 **「扫描文件夹」** 加入的曲目记录了绝对路径（或浏览器文件句柄），恢复后通常可以再次播放；其中位于 Home/音乐/桌面/文档/下载之外磁盘目录的曲目，**重启应用后如恢复播放失败，请重新点击「扫描文件夹」选择一次原目录**以刷新本进程的文件访问授权。
-   - 通过 **「选择文件」、拖放或非 `showDirectoryPicker` 目录兜底**加入的曲目没有持久化文件句柄或路径，刷新后点「恢复上次曲库」只会恢复它们的列表元数据与封面，需要重新导入文件才能播放。
+   - 桌面端 **拖放** 走 Tauri 原生拖放，拿到的是绝对路径，因此可以走本地回环流播放，也能读到音频同目录的同名 `.lrc`；但该路径不入库，刷新后点「恢复上次曲库」只恢复列表元数据与封面，需要重新拖入才能播放。
+   - 浏览器端的 **「选择文件」**、拖放与非 `showDirectoryPicker` 目录兜底仍只有文件句柄语义，没有持久化路径，刷新后同样只恢复元数据与封面，需要重新导入文件才能播放。
    - 应用启动后默认显示空曲库，需要手动点击左下角 **「恢复上次曲库」**。
 4. **系统级集成与安装**
    - 播放器使用标准 Web Media Session API；Windows 原生 SMTC（系统媒体浮层/部分硬件媒体键）尚未做 Rust 原生桥接，文件关联、单实例与窗口位置记忆也尚未实现。
@@ -321,7 +324,7 @@ flowchart TB
 
 - 四个频段顺序在 `src/engine/types.ts`（`STREAM_BANDS`）、`src/audio/features.ts` 和 `src/engine/TrailStream.ts` 之间是固定契约：`high / mid / lowMid / bass`，调整时不要改变顺序映射。
 - 扫描上限（3000 首、8 层深度）和扩展名白名单在前端 `src/app/scanner.ts` 与 Rust `src-tauri/src/lib.rs` 各有一份常量，修改时需要两边同步。
-- Rust 自定义命令的 `scan_music_dir` 权限由 `src-tauri/build.rs` 自动生成，`media_url` 权限定义在 `src-tauri/permissions/media_url.toml`；若新增 IPC 命令，请同步配置权限文件并放入主窗口 capability。
+- Rust 自定义命令共 5 个：`scan_music_dir(path)`（目录递归扫描，返回音频路径列表）、`scan_audio_paths(paths)`（拖放路径列表，目录递归、单文件按白名单过滤）、`read_text_file(path)`（按绝对路径读 `.lrc` / `.txt` 文本，上限 512 KB，返回文本）、`media_url(path)`（注册路径并返回本地回环播放地址）、`set_immersive_window(on)`（切换 Win32 无边框沉浸全屏）。其中 `scan_music_dir`、`scan_audio_paths`、`read_text_file` 的权限由 `src-tauri/build.rs` 的 `AppManifest::commands` 自动生成；`media_url`、`set_immersive_window` 的权限定义在 `src-tauri/permissions/*.toml`。若新增 IPC 命令，请同步配置权限文件并放入主窗口 capability。
 - `src/engine/` 只消费 `MusicParams` 和 `EngineSettings`，不反向依赖 `src/app/`。如果想替换播放后端或接入其他音源，只需保证每帧提供符合契约的 `MusicParams` 给 `VisualEngine.render()`。
 
 ---

@@ -7,10 +7,11 @@ import {
 } from '../engine/types';
 import { Player } from './Player';
 import { isTauri } from './native';
-import { scanDirectory, scanDropped, fromFileList } from './scanner';
+import { scanDirectory, scanDropped, scanDroppedNative, fromFileList } from './scanner';
 import { saveLibrary, loadLibrary, clearLibrary } from './store';
-import { applyTheme, loadThemeState, presetById } from './theme';
-import { DEFAULT_OPTIONS, THEME_PRESETS, type Track } from './types';
+import { applyTheme, loadThemeState, presetById, saveThemeState } from './theme';
+import { DEFAULT_OPTIONS, THEME_PRESETS, type ScannedFile, type Track } from './types';
+import { loadLyrics, lyricIndexAt, type LyricTimeline } from './lyrics';
 import { openUrl } from '@tauri-apps/plugin-opener';
 // 版本号直接取 package.json，避免关于界面与打包配置各写一份
 import pkg from '../../package.json';
@@ -59,7 +60,7 @@ if (visual) visual.onLowFx = (low) => { document.documentElement.dataset.lowfx =
 const player = new Player(audioEl, audio, {
   onChange: () => { renderList(); renderTransport(); },
   onTime: renderTime,
-  onTrack: renderNow,
+  onTrack: (t) => { renderNow(t); void setLyricTrack(t); },
   onStatus: setStatus,
 });
 
@@ -255,6 +256,133 @@ function renderNow(t: Track | null): void {
     div.append(dt, dd); dl.appendChild(div);
   }
 }
+
+/* ── 歌词（屏幕空间 DOM 层，解析与时间轴在 lyrics.ts） ── */
+let lyric: LyricTimeline | null = null;
+let lyricEls: HTMLParagraphElement[] = [];
+/** 与 lyricEls 一一对应：该行的逐字 span（行级歌词为空数组） */
+let lyricWordEls: HTMLElement[][] = [];
+/** 当前行已经唱到第几个字：只增删变化的 span，帧循环里不碰全量 DOM */
+let lyricSung = 0;
+let lyricActive = -1;
+/** 切歌代次：异步读完歌词必须核对，避免 A 歌的词挂到 B 歌上 */
+let lyricToken = 0;
+
+async function setLyricTrack(t: Track | null): Promise<void> {
+  const token = ++lyricToken;
+  clearLyric();
+  if (!t) return;
+  let tl: LyricTimeline | null = null;
+  try { tl = await loadLyrics(t); } catch { tl = null; }
+  if (token !== lyricToken || player.currentId !== t.id) return;
+  if (!tl || !tl.lines.length) return;
+  lyric = tl;
+  renderLyricLines(tl);
+}
+
+/** 切歌瞬间先收走上一首的词，不等新歌词读完 */
+function clearLyric(): void {
+  lyric = null;
+  lyricActive = -1;
+  lyricSung = 0;
+  lyricEls = [];
+  lyricWordEls = [];
+  const track = $('lyricTrack');
+  track.textContent = '';
+  track.style.transform = 'translate3d(0,0,0)';
+  $('lyric').hidden = true;
+}
+
+/** 播放位置减去用户偏移：正偏移 = 歌词延后出现 */
+function lyricTime(): number {
+  return player.currentTime - themeState.options.lyricOffset;
+}
+
+function renderLyricLines(tl: LyricTimeline): void {
+  const host = $('lyricTrack');
+  host.textContent = '';
+  lyricEls = [];
+  lyricWordEls = [];
+  for (const line of tl.lines) {
+    const p = document.createElement('p');
+    p.className = 'lyric-line';
+    const spans: HTMLElement[] = [];
+    if (line.words.length) {
+      // 逐字行：每个词块一个 span，靠 .is-sung 逐个点亮
+      for (const w of line.words) {
+        const s = document.createElement('span');
+        s.className = 'w';
+        s.textContent = w.text;
+        p.appendChild(s);
+        spans.push(s);
+      }
+    } else {
+      p.appendChild(document.createTextNode(line.text));
+    }
+    if (line.trans) {
+      const em = document.createElement('em');
+      em.textContent = line.trans;
+      p.appendChild(em);
+    }
+    lyricEls.push(p);
+    lyricWordEls.push(spans);
+  }
+  host.append(...lyricEls);
+  $('lyric').hidden = false;
+  lyricActive = -1;
+  lyricSung = 0;
+  applyLyric(lyricTime());
+}
+
+/** 居中当前行：只在换行或尺寸变化时读一次布局，帧循环里不做任何测量 */
+function centerLyricLine(): void {
+  const cur = lyricEls[lyricActive];
+  const track = $('lyricTrack');
+  if (!cur) { track.style.transform = 'translate3d(0,0,0)'; return; }
+  const half = $('lyricWindow').clientHeight / 2;
+  track.style.transform = 'translate3d(0,' + (half - cur.offsetTop - cur.offsetHeight / 2).toFixed(1) + 'px,0)';
+}
+
+/** 每帧调用：用记忆索引查行号，行号没变就只推进逐字高亮 */
+function applyLyric(t: number): void {
+  if (!lyric) return;
+  const idx = lyricIndexAt(lyric, t, lyricActive);
+  if (idx !== lyricActive) {
+    const prev = lyricEls[lyricActive];
+    if (prev) prev.classList.remove('is-active');
+    lyricActive = idx;
+    const cur = lyricEls[idx];
+    if (cur) cur.classList.add('is-active');
+    lyricSung = 0;
+    // 重新进入某行（含向前拖动）时清掉上一遍的逐字状态，交给 advanceWords 重算
+    const spans = lyricWordEls[idx];
+    if (spans) for (const s of spans) s.classList.remove('is-sung');
+    centerLyricLine();
+  }
+  advanceWords(t);
+}
+
+/** 逐字推进：只在跨越某个词块的时间点时改 DOM，正常播放每帧只是一次比较 */
+function advanceWords(t: number): void {
+  const words = lyricActive >= 0 ? lyric!.lines[lyricActive]?.words : undefined;
+  if (!words || !words.length) return;
+  const spans = lyricWordEls[lyricActive];
+  if (!spans) return;
+  let n = lyricSung;
+  while (n > 0 && words[n - 1].time > t) {
+    n--;
+    spans[n].classList.remove('is-sung');
+  }
+  while (n < words.length && words[n].time <= t) {
+    spans[n].classList.add('is-sung');
+    n++;
+  }
+  lyricSung = n;
+}
+
+window.addEventListener('resize', () => {
+  if (lyric) requestAnimationFrame(centerLyricLine);
+});
 
 /* ── 进度与按钮 ── */
 function renderTime(): void {
@@ -534,17 +662,51 @@ $('btnResetAccent').addEventListener('click', () => {
   applyTheme(themeState, visual);
   syncSettingsUI();
 });
-const optionInputs: Array<[string, keyof typeof themeState.options]> = [
+/** 只列布尔型选项：AppOptions 里还有 lyricOffset 这种数值项，不能进勾选表 */
+type BooleanOption = 'rail' | 'inspector' | 'now' | 'legend' | 'lyrics' | 'palette' | 'cursor';
+const optionInputs: Array<[string, BooleanOption]> = [
   ['optRail', 'rail'], ['optInspector', 'inspector'], ['optNow', 'now'],
-  ['optLegend', 'legend'], ['optPalette', 'palette'], ['optCursor', 'cursor'],
+  ['optLegend', 'legend'], ['optLyrics', 'lyrics'], ['optPalette', 'palette'], ['optCursor', 'cursor'],
 ];
 optionInputs.forEach(([id, key]) => {
   const el = $(id) as HTMLInputElement;
   el.addEventListener('change', () => {
     themeState.options[key] = el.checked;
     applyTheme(themeState, visual);
+    // 歌词层被隐藏后行高与偏移都会失效，重新显示时按当前行重新居中
+    if (key === 'lyrics' && lyric) requestAnimationFrame(centerLyricLine);
   });
 });
+/* 歌词时间偏移：正数表示歌词延后出现。只存选项，不触发调色板重算 */
+const lyricOffsetInput = $('lyricOffset') as HTMLInputElement;
+lyricOffsetInput.addEventListener('input', () => {
+  themeState.options.lyricOffset = Number(lyricOffsetInput.value) || 0;
+  $('lyricOffsetOut').textContent = themeState.options.lyricOffset.toFixed(1) + ' s';
+  saveThemeState(themeState);
+});
+
+/* 歌词字号：只改 CSS 变量，不走 applyTheme（避免拖动时反复重算调色板与 shader 配色） */
+const lyricScaleInput = $('lyricScale') as HTMLInputElement;
+let lyricScaleRaf = 0;
+function applyLyricScale(): void {
+  const v = Math.min(2, Math.max(0.8, Number(lyricScaleInput.value) || 1));
+  themeState.options.lyricScale = v;
+  document.documentElement.style.setProperty('--lyric-scale', String(v));
+  $('lyricScaleOut').textContent = Math.round(v * 100) + '%';
+  saveThemeState(themeState);
+  // 字号变了行高就变，当前行的居中偏移必须重算；用 rAF 合并连续拖动
+  if (lyric && lyricActive >= 0 && !lyricScaleRaf) {
+    lyricScaleRaf = requestAnimationFrame(() => { lyricScaleRaf = 0; centerLyricLine(); });
+  }
+}
+lyricScaleInput.addEventListener('input', () => {
+  $('lyric').classList.add('is-resizing');
+  applyLyricScale();
+});
+lyricScaleInput.addEventListener('change', () => {
+  $('lyric').classList.remove('is-resizing');
+});
+
 $('btnResetSettings').addEventListener('click', () => {
   themeState.id = 'deep-teal';
   themeState.accent = null;
@@ -560,6 +722,10 @@ function syncSettingsUI(): void {
   accentColor.value = a;
   $('accentOut').textContent = themeState.accent ? a.toUpperCase() : '跟随预设';
   optionInputs.forEach(([id, key]) => { ($(id) as HTMLInputElement).checked = themeState.options[key]; });
+  lyricOffsetInput.value = String(themeState.options.lyricOffset);
+  $('lyricOffsetOut').textContent = themeState.options.lyricOffset.toFixed(1) + ' s';
+  lyricScaleInput.value = String(themeState.options.lyricScale);
+  $('lyricScaleOut').textContent = Math.round(themeState.options.lyricScale * 100) + '%';
 }
 syncSettingsUI();
 $('btnCollapseRail').addEventListener('click', () => {
@@ -697,26 +863,55 @@ window.addEventListener(
   { passive: true },
 );
 
-/* ── 拖放 ── */
+/* ── 拖放 ──
+   桌面端必须走 Tauri 原生拖放：HTML5 的 DataTransfer 拿不到文件路径，拖进来的曲目
+   就没有 srcPath —— 既不能走本地流播放，也读不到同名 .lrc 歌词。代价是原生拖放会
+   吃掉页面上的 HTML5 拖放事件，所以两条路径按环境二选一，浏览器侧保留 HTML5 版本。 */
 const drop = $('drop');
-let dragDepth = 0;
-window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; drop.dataset.show = 'true'; });
-window.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
-window.addEventListener('dragleave', (e) => {
-  e.preventDefault(); dragDepth--;
-  if (dragDepth <= 0) { dragDepth = 0; drop.dataset.show = 'false'; }
-});
-window.addEventListener('drop', async (e) => {
-  e.preventDefault(); dragDepth = 0; drop.dataset.show = 'false';
-  if (!e.dataTransfer) return;
-  setStatus('正在读取拖入的文件…');
-  const files = await scanDropped(e.dataTransfer);
+function showDrop(on: boolean): void { drop.dataset.show = on ? 'true' : 'false'; }
+
+async function addDropped(files: ScannedFile[]): Promise<void> {
   if (!files.length) { setStatus('拖入的内容里没有音频文件', 'err'); return; }
   const n = await player.add(files, (done, total) => setStatus('读取歌曲信息 ' + done + '/' + total));
   await persist();
   $('scanStatus').textContent = (dirName || '本地曲库') + ' · ' + player.tracks.length + ' 首';
   setStatus('已加入 ' + n + ' 首，曲库共 ' + player.tracks.length + ' 首');
-});
+}
+
+if (isTauri()) {
+  void (async () => {
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      await getCurrentWindow().onDragDropEvent((event) => {
+        const p = event.payload;
+        if (p.type === 'enter' || p.type === 'over') { showDrop(true); return; }
+        if (p.type === 'leave') { showDrop(false); return; }
+        showDrop(false);
+        if (!p.paths.length) return;
+        void (async () => {
+          setStatus('正在读取拖入的 ' + p.paths.length + ' 项…');
+          await addDropped(await scanDroppedNative(p.paths));
+        })();
+      });
+    } catch (e) {
+      console.warn('[main] 原生拖放不可用', e);
+    }
+  })();
+} else {
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; showDrop(true); });
+  window.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
+  window.addEventListener('dragleave', (e) => {
+    e.preventDefault(); dragDepth--;
+    if (dragDepth <= 0) { dragDepth = 0; showDrop(false); }
+  });
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault(); dragDepth = 0; showDrop(false);
+    if (!e.dataTransfer) return;
+    setStatus('正在读取拖入的文件…');
+    await addDropped(await scanDropped(e.dataTransfer));
+  });
+}
 
 /* ── 快捷键 ── */
 document.addEventListener('keydown', (e) => {
@@ -753,6 +948,7 @@ function frame(ts: number): void {
   const p = player.sampleParams(ts / 1000, dtMs / 1000);
   if (import.meta.env.DEV) diag.p = p;
   visual?.render(p, dtMs);
+  applyLyric(lyricTime());
 
   if (ts - lastReadout > 90) {
     lastReadout = ts;

@@ -56,7 +56,7 @@ export async function saveLibrary(tracks: Track[], dir: SavedDir): Promise<void>
         genre: t.genre, trackNo: t.trackNo, duration: t.duration,
         sampleRate: t.sampleRate, channels: t.channels, format: t.format,
         coverMime: t.coverMime, coverBlob: t.coverBlob, handle: t.handle,
-        srcPath: t.srcPath,
+        srcPath: t.srcPath, lyricsText: t.lyricsText,
       };
       ts.put(rec);
     }
@@ -99,6 +99,7 @@ export async function loadLibrary(): Promise<RestoredLibrary> {
       tracks.push({
         ...rec,
         srcPath: rec.srcPath ?? null, // 兼容没有该字段的旧 IndexedDB 记录
+        lyricsText: rec.lyricsText ?? '',
         file,
         cover: rec.coverBlob ? URL.createObjectURL(rec.coverBlob) : null,
         url: null,

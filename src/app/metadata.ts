@@ -22,6 +22,8 @@ export interface TrackMeta {
   format: string;
   cover: string | null;
   coverMime: string;
+  /** 内嵌歌词原文（LRC 文本；SYLT 已转成 LRC，无内嵌歌词时为空串） */
+  lyrics: string;
 }
 
 type FieldKey = 'title' | 'artist' | 'album' | 'year' | 'trackNo' | 'genre' | 'albumArtist';
@@ -40,6 +42,7 @@ interface Draft {
   albumArtist: string;
   coverMime: string;
   coverBytes: Uint8Array | null;
+  lyrics: string;
 }
 
 const MAX_SINGLE_READ = 8 * 1024 * 1024;   // 单次偏移读取上限
@@ -187,7 +190,7 @@ function emptyDraft(format: string): Draft {
   return {
     title: '', artist: '', album: '', year: '', genre: '', trackNo: '',
     duration: 0, sampleRate: 0, channels: 0, format, albumArtist: '',
-    coverMime: '', coverBytes: null,
+    coverMime: '', coverBytes: null, lyrics: '',
   };
 }
 /** 只填空缺：ID3v2 > ID3v1 > 文件名 的优先级靠它保证 */
@@ -308,6 +311,8 @@ async function parseID3v2(r: Reader, d: Draft): Promise<void> {
     if (q > f.length) continue;
     const payload = f.subarray(q);
     if (id === 'APIC' || (v22 && id === 'PIC')) { parseID3Picture(payload, v22, d); continue; }
+    if (id === 'USLT' || (v22 && id === 'ULT')) { parseID3Lyrics(payload, d); continue; }
+    if (id === 'SYLT' || (v22 && id === 'SLT')) { parseID3SyncLyrics(payload, d); continue; }
     const key = textMap[id];
     if (key === undefined) continue;
     const value = decodeTextFrame(payload);
@@ -315,6 +320,51 @@ async function parseID3v2(r: Reader, d: Draft): Promise<void> {
     if (key === 'albumArtist') { if (!d.albumArtist) d.albumArtist = value; continue; }
     setField(d, key, key === 'genre' ? normalizeGenre(value) : key === 'trackNo' ? value.split('/')[0].trim() : value);
   }
+}
+
+/**
+ * USLT：编码 + 语言(3) + 内容描述 + 正文。正文本身经常就是一段 LRC，
+ * 这里原样留下，是否有时间轴交给 lyrics.ts 判断。
+ */
+function parseID3Lyrics(f: Uint8Array, d: Draft): void {
+  if (f.length < 5 || d.lyrics) return;
+  const enc = f[0];
+  const p = skipDescription(f, 4, enc);
+  if (p >= f.length) return;
+  const text = decodeEncoded(f.subarray(p), enc).replace(/\r\n?/g, '\n').trim();
+  if (text) d.lyrics = text;
+}
+
+/** 毫秒 → LRC 时间标签（mm:ss.SSS，lyrics.ts 的时间正则认 1~3 位小数） */
+function lrcStamp(ms: number): string {
+  const t = Math.max(0, Math.round(ms));
+  const m = Math.floor(t / 60000);
+  const s = Math.floor((t % 60000) / 1000);
+  const frac = t % 1000;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + String(frac).padStart(3, '0');
+}
+
+/**
+ * SYLT：编码 + 语言(3) + 时间格式(1) + 内容类型(1) + 描述 + 重复的 [文本 + NUL + 时间戳 u32]。
+ * 直接拼成 LRC 文本，让歌词层只认一种输入格式。
+ * 时间格式为「MPEG 帧数」时转换需要码率表，这里跳过（宁可没有歌词，也不给错位的时间）。
+ */
+function parseID3SyncLyrics(f: Uint8Array, d: Draft): void {
+  if (f.length < 7 || d.lyrics) return;
+  const enc = f[0];
+  if (f[4] !== 2) return;
+  let p = skipDescription(f, 6, enc);
+  const out: string[] = [];
+  let guard = 0;
+  while (p < f.length && guard++ < 5000) {
+    const next = skipDescription(f, p, enc); // 同一编码的 NUL 结束当前文本
+    if (next <= p || next + 4 > f.length) break;
+    const text = clean(decodeEncoded(f.subarray(p, next), enc));
+    const ms = u32be(f, next);
+    p = next + 4;
+    if (text) out.push('[' + lrcStamp(ms) + ']' + text);
+  }
+  if (out.length) d.lyrics = out.join('\n');
 }
 
 /* ── ID3v1（尾部 128 字节） ───────────────────────────── */
@@ -357,6 +407,7 @@ function parseILST(b: Uint8Array, key: string, s: number, e: number, d: Draft): 
       if (n > 0) setField(d, 'trackNo', String(n));
       break;
     }
+    case '\u00a9lyr': if (!d.lyrics) d.lyrics = mp4Text(value); break;
     case 'covr':
       if (!d.coverBytes) {
         d.coverMime = sniffImage(value) || 'image/jpeg';
@@ -470,6 +521,10 @@ function parseVorbisComment(b: Uint8Array, start: number, d: Draft): void {
       case 'TRACKNUMBER': case 'TRACK': setField(d, 'trackNo', val.split('/')[0].trim()); break;
       case 'ALBUMARTIST': if (!d.albumArtist) d.albumArtist = val; break;
       case 'METADATA_BLOCK_PICTURE': tryBase64Picture(val, d); break;
+      // 常见写法：LYRICS / UNSYNCEDLYRICS 里直接塞一段 LRC；换行有时被转义成字面 \n
+      case 'LYRICS': case 'UNSYNCEDLYRICS': case 'LYRIC':
+        if (!d.lyrics) d.lyrics = val.replace(/\\n/g, '\n');
+        break;
     }
   }
 }
@@ -700,5 +755,6 @@ export async function readTrackMetadata(file: File): Promise<TrackMeta> {
     format: d.format,
     cover,
     coverMime: cover ? (d.coverMime || 'image/jpeg') : '',
+    lyrics: d.lyrics,
   };
 }

@@ -70,6 +70,23 @@ export async function scanMusicDir(path: string): Promise<NativeEntry[]> {
   }
 }
 
+/** 拖放路径 → 音频条目：目录递归、单文件按白名单，判定与遍历都在 Rust 侧做 */
+export async function scanAudioPaths(paths: string[]): Promise<NativeEntry[]> {
+  const core = await coreApi();
+  if (!core || !paths.length) return [];
+  try {
+    const entries = await core.invoke<NativeEntry[]>('scan_audio_paths', { paths });
+    if (!Array.isArray(entries)) return [];
+    return entries.filter((e) => e
+      && typeof e.name === 'string'
+      && typeof e.path === 'string'
+      && typeof e.size === 'number');
+  } catch (e) {
+    console.warn('[native] 读取拖放路径失败', e);
+    return [];
+  }
+}
+
 /** 扩展名 → MIME；metadata.ts 靠文件名解析，type 只用于让 File 自解释 */
 const MIME_BY_EXT: Record<string, string> = {
   mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4',
@@ -95,6 +112,28 @@ export async function mediaUrl(path: string): Promise<string | null> {
     return typeof url === 'string' && /^http:\/\/127\.0\.0\.1:\d+\//.test(url) ? url : null;
   } catch (e) {
     console.warn('[native] 取媒体流地址失败：' + path, e);
+    return null;
+  }
+}
+
+/**
+ * 读同目录的小文本（目前只用于旁挂 .lrc）。走 Rust 命令拿原始字节、前端再解码：
+ * 中文 .lrc 有相当一部分是 GBK/ANSI 存的，按 UTF-8 解出替换符就换 GBK 再试一次。
+ *
+ * 不用 asset 协议读：它依赖 scope，用户自选目录只在扫描那一次被放行，恢复曲库后失效，
+ * 失败时还是静默 403 —— 界面上只会表现为「没有歌词」，没法排查。
+ */
+export async function readTextFile(path: string): Promise<string | null> {
+  const core = await coreApi();
+  if (!core) return null;
+  try {
+    const raw = await core.invoke<ArrayBuffer>('read_text_file', { path });
+    const bytes = new Uint8Array(raw);
+    const utf8 = new TextDecoder('utf-8').decode(bytes);
+    if (!utf8.includes('\uFFFD')) return utf8;
+    try { return new TextDecoder('gbk').decode(bytes); } catch { return utf8; }
+  } catch (e) {
+    console.warn('[native] 读取文本失败：' + path, e);
     return null;
   }
 }

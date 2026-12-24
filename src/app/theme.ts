@@ -12,10 +12,14 @@ export interface ThemeState {
 export function loadThemeState(fallback: AppOptions): ThemeState {
   const id = getSetting<string>('theme', 'deep-teal');
   const known = THEME_PRESETS.some((t) => t.id === id) ? id : 'deep-teal';
+  const options = { ...fallback, ...getSetting<Partial<AppOptions>>('options', {}) };
+  // 数值选项要兜底：存进 0 或 NaN 会让歌词层直接塌掉
+  if (!Number.isFinite(options.lyricScale)) options.lyricScale = fallback.lyricScale;
+  options.lyricScale = Math.min(2, Math.max(0.8, options.lyricScale));
   return {
     id: known,
     accent: getSetting<string | null>('accent', null),
-    options: { ...fallback, ...getSetting<Partial<AppOptions>>('options', {}) },
+    options,
   };
 }
 export function saveThemeState(s: ThemeState): void {
@@ -59,7 +63,10 @@ export function applyTheme(state: ThemeState, visual: VisualEngine | null): stri
   root.dataset.inspector = o.inspector ? 'on' : 'off';
   root.dataset.now = o.now ? 'on' : 'off';
   root.dataset.legend = o.legend ? 'on' : 'off';
+  root.dataset.lyric = o.lyrics ? 'on' : 'off';
   root.dataset.cursor = o.cursor ? 'drawn' : 'system';
+  // 歌词字号：所有歌词尺寸都从 --lyric-size 派生，这里只改一个系数
+  root.style.setProperty('--lyric-scale', String(Math.min(2, Math.max(0.8, o.lyricScale || 1))));
 
   let palette: ShaderPalette = state.options.palette ? preset.palette : THEME_PRESETS[0].palette;
   // 自定义强调色也带一点进轨迹冷色，保持「主题色同步到可视化」的一致感

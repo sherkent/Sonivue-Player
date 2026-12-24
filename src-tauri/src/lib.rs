@@ -134,6 +134,31 @@ fn scan_music_dir(app: tauri::AppHandle, path: String) -> Result<Vec<MusicFile>,
   Ok(files)
 }
 
+/// 拖放进来的路径列表：目录递归扫描，单个文件按音频白名单收下。
+/// 与 `scan_music_dir` 的差别只在入口——拖放拿到的是路径，可能混着文件和目录。
+#[tauri::command]
+fn scan_audio_paths(app: tauri::AppHandle, paths: Vec<String>) -> Result<Vec<MusicFile>, String> {
+  let mut files = Vec::new();
+  let mut seen = HashSet::new();
+  for raw in paths {
+    let path = PathBuf::from(&raw);
+    if path.is_dir() {
+      let root = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+      let _ = app.asset_protocol_scope().allow_directory(&root, true);
+      walk(&root, 0, &mut seen, &mut files);
+    } else {
+      let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+      if !is_audio(&name) {
+        continue;
+      }
+      let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+      files.push(MusicFile { name, path: portable_path(&path), size });
+    }
+  }
+  files.sort_by(|a, b| a.path.to_lowercase().cmp(&b.path.to_lowercase()));
+  Ok(files)
+}
+
 /* ────────────────────────── 本地播放流服务 ──────────────────────────
  * 为什么需要它：把整首歌读成 Blob 再交给 <audio>，意味着每个并发曲目都要在内存里
  * 驻留一整份（实测 46MB 的单曲 FLAC 会明显吃内存，且 seek 要重解码整段）。
@@ -368,6 +393,34 @@ fn media_url(path: String) -> Result<String, String> {
   Ok(format!("http://127.0.0.1:{}/m/{}/{}", srv.port, srv.token, id))
 }
 
+/// 读旁挂歌词这类小文本，直接把字节交给前端解码（GBK 编码的 .lrc 很常见）。
+///
+/// 刻意不走 asset 协议：asset 依赖 scope，用户自选目录只在扫描那一次被放行，
+/// 恢复曲库后失效；失败时是一个静默的 403，界面上只会表现为「没有歌词」。
+#[tauri::command]
+fn read_text_file(path: String) -> Result<tauri::ipc::Response, String> {
+  const MAX_BYTES: u64 = 512 * 1024;
+  let p = PathBuf::from(&path);
+  let ext = p
+    .extension()
+    .and_then(|e| e.to_str())
+    .unwrap_or("")
+    .to_ascii_lowercase();
+  // 只放开小文本类型：不给前端留一个任意文件读取的口子
+  if !matches!(ext.as_str(), "lrc" | "txt") {
+    return Err(format!("不支持的文本类型：{ext}"));
+  }
+  let meta = std::fs::metadata(&p).map_err(|e| format!("无法读取：{e}"))?;
+  if !meta.is_file() {
+    return Err("选择的路径不是文件".into());
+  }
+  if meta.len() > MAX_BYTES {
+    return Err("文本文件过大".into());
+  }
+  let bytes = std::fs::read(&p).map_err(|e| format!("无法读取：{e}"))?;
+  Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// 沉浸全屏的窗口样式开关。
 ///
@@ -428,7 +481,9 @@ pub fn run() {
     .plugin(tauri_plugin_opener::init())
     .invoke_handler(tauri::generate_handler![
       scan_music_dir,
+      scan_audio_paths,
       media_url,
+      read_text_file,
       set_immersive_window
     ])
     .run(tauri::generate_context!())
