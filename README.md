@@ -1,12 +1,12 @@
 <div align="center">
 
-# 声线 WAVELINE · WaveLine Player
+# 声形 SONIVUE · Sonivue Player
 
 **本地音乐 · 四频段节奏轨迹 · Three.js + GLSL 实时可视化**
 
 把本地音乐文件夹变成一座会随旋律折转前进的舞台：四条轨迹各自倾听一个频段的鼓点，速度跟随全曲强弱起伏。
 
-![Version](https://img.shields.io/badge/version-0.7.2-4FD8C0?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.8.0-4FD8C0?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows-67A8F5?style=flat-square)
 ![Tauri](https://img.shields.io/badge/Tauri-2.9.5-24C8DB?style=flat-square)
 ![Three.js](https://img.shields.io/badge/Three.js-0.170.0-black?style=flat-square)
@@ -18,7 +18,7 @@
 
 ## ✨ 项目简介
 
-WaveLine Player 是一款面向 **Windows** 的本地可视化音乐播放器，基于 **Tauri 2 + WebView2 + Rust + TypeScript + Three.js + GLSL** 构建，使用 **NSIS** 打包安装程序。
+Sonivue Player 是一款面向 **Windows** 的本地可视化音乐播放器，基于 **Tauri 2 + WebView2 + Rust + TypeScript + Three.js + GLSL** 构建，使用 **NSIS** 打包安装程序。
 
 它的核心思路不是画一张传统频谱，而是把音乐拆成四个频段的性格：
 
@@ -78,8 +78,8 @@ npm run tauri build
 依次完成类型检查与前端构建、Rust release 编译、NSIS 打包，预期产物：
 
 ```text
-src-tauri/target/release/waveline-player.exe                           # 可直接运行的程序
-src-tauri/target/release/bundle/nsis/WaveLine Player_0.7.2_x64-setup.exe  # NSIS 安装包
+src-tauri/target/release/sonivue-player.exe                            # 可直接运行的程序
+src-tauri/target/release/bundle/nsis/Sonivue Player_0.8.0_x64-setup.exe  # NSIS 安装包
 ```
 
 ### 调试入口
@@ -87,7 +87,7 @@ src-tauri/target/release/bundle/nsis/WaveLine Player_0.7.2_x64-setup.exe  # NSIS
 - `http://127.0.0.1:5173/engine.html`：纯视觉引擎调试页，使用实时分析链，带参数面板与简化播放列表。
 - `http://127.0.0.1:5173/prototype.html`：早期 Canvas 2D 单文件原型，仅历史保留。
 
-开发模式下控制台暴露 `window.__waveline` 便于读取渲染器与诊断状态；URL 加上 `?capture=1` 可让 WebGL 保留绘制缓冲，便于无头截图取证。
+开发模式下控制台暴露 `window.__sonivue` 便于读取渲染器与诊断状态；URL 加上 `?capture=1` 可让 WebGL 保留绘制缓冲，便于无头截图取证。
 
 ## 🕹️ 使用方法与快捷键
 
@@ -166,6 +166,22 @@ flowchart LR
   - 应用启动后默认显示空曲库，需手动点击左下角「恢复上次曲库」。
   - 系统媒体控制（封面、曲目、上一首/播放/暂停/下一首）由 WebView2 内置的 Media Session 提供，Rust 侧没有自研 SMTC 桥；文件关联与窗口位置记忆尚未实现。
   - NSIS 安装包未做代码签名，SmartScreen 可能提示未知发布者。
+
+---
+
+## 👥 贡献者名单 (Contributors)
+
+我们感谢所有为这个项目做出贡献的人！
+
+<a href="https://github.com/sherkent/Sonivue-Player/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=sherkent/Sonivue-Player" />
+</a>
+
+<p align="center">
+  <sub>GitHub</sub>
+</p>
+
+---
 
 ## 🤝 二次开发提示
 

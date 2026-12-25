@@ -1,6 +1,6 @@
 import type { Track } from './types';
 
-const DB_NAME = 'waveline';
+const DB_NAME = 'sonivue';
 const DB_VER = 1;
 const STORE_TRACKS = 'tracks';
 const STORE_KV = 'kv';
@@ -122,10 +122,10 @@ export async function clearLibrary(): Promise<void> {
 /* ── 轻量设置：localStorage，读不到时退回默认值 ── */
 export function getSetting<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem('waveline.' + key);
+    const raw = localStorage.getItem('sonivue.' + key);
     return raw === null ? fallback : (JSON.parse(raw) as T);
   } catch { return fallback; }
 }
 export function setSetting(key: string, value: unknown): void {
-  try { localStorage.setItem('waveline.' + key, JSON.stringify(value)); } catch { /* 隐私模式下忽略 */ }
+  try { localStorage.setItem('sonivue.' + key, JSON.stringify(value)); } catch { /* 隐私模式下忽略 */ }
 }

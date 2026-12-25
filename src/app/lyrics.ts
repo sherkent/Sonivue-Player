@@ -219,7 +219,7 @@ export async function loadLyrics(track: Track | null): Promise<LyricTimeline | n
 }
 
 const DEMO_LRC = `[ti:示例歌词]
-[ar:WaveLine]
+[ar:Sonivue Player]
 [offset:0]
 [00:00.00]（前奏）
 [00:04.00]这是一行用来验证滚动与居中的歌词

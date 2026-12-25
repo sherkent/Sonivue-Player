@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "WaveLine Player",
-  "version": "0.7.2",
-  "identifier": "dev.waveline.player",
+  "productName": "Sonivue Player",
+  "version": "0.8.0",
+  "identifier": "dev.sonivue.player",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "WaveLine Player",
+        "title": "Sonivue Player",
         "width": 1280,
         "height": 800,
         "minWidth": 960,
@@ -43,7 +43,7 @@
     "copyright": "Copyright © 2026 VeilCode",
     "license": "Apache-2.0",
     "licenseFile": "../LICENSE",
-    "publisher": "WaveLine",
+    "publisher": "Sonivue",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper",

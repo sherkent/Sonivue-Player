@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="声线 WAVELINE：扫描本地音乐文件夹、读取歌曲信息与封面、以 Three.js + GLSL 音频可视化为舞台的完整播放器。">
-<title>声线 WAVELINE · 本地音乐播放器</title>
+<meta name="description" content="声形 SONIVUE：扫描本地音乐文件夹、读取歌曲信息与封面、以 Three.js + GLSL 音频可视化为舞台的完整播放器。">
+<title>声形 SONIVUE PLAYER · 本地音乐播放器</title>
 <script>
   /* 提前套用已保存的主题与布局开关，避免首屏先画默认布局再跳一下 */
   try {
@@ -12,7 +12,7 @@
     /* 设置是用 JSON 存进 localStorage 的，必须反序列化，否则拿到带引号的字符串 */
     var readSetting = function (key, fallback) {
       try {
-        var raw = localStorage.getItem('waveline.' + key);
+        var raw = localStorage.getItem('sonivue.' + key);
         return raw === null ? fallback : JSON.parse(raw);
       } catch (e) { return fallback; }
     };
@@ -72,7 +72,7 @@
         <path d="M2 17h3l3-9 4 18 4-14 3 9 3-5 3 3h7"/>
       </svg>
       <div>
-        <h1>声线 WAVELINE</h1>
+        <h1>声形 SONIVUE</h1>
         <p>本地音乐 · 实时 FFT · 会跳舞的线</p>
       </div>
     </div>
@@ -371,9 +371,9 @@
   <button class="icon-btn small about-close" id="btnCloseAbout" type="button" aria-label="关闭关于">
     <svg aria-hidden="true"><use href="#ph-x"/></svg>
   </button>
-  <img class="about-icon" id="aboutIcon" alt="声线 WAVELINE 软件图标" width="72" height="72">
-  <h2 id="aboutName">声线 WAVELINE</h2>
-  <p class="about-sub">WaveLine Player</p>
+  <img class="about-icon" id="aboutIcon" alt="声形 SONIVUE 软件图标" width="72" height="72">
+  <h2 id="aboutName">声形 SONIVUE</h2>
+  <p class="about-sub">Sonivue Player</p>
   <p class="about-meta">
     <span>版本 <strong id="aboutVersion">—</strong></span>
     <button class="link-btn" id="btnCopyVersion" type="button">复制</button>

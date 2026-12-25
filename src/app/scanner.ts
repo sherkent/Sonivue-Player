@@ -97,7 +97,7 @@ export async function scanDirectory(
   if (window.showDirectoryPicker) {
     let dir: FileSystemDirectoryHandle;
     try {
-      dir = await window.showDirectoryPicker({ id: 'waveline-music', mode: 'read' });
+      dir = await window.showDirectoryPicker({ id: 'sonivue-music', mode: 'read' });
     } catch (e) {
       // 用户取消选择器
       if (e instanceof DOMException && e.name === 'AbortError') return null;

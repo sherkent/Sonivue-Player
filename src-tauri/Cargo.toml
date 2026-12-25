@@ -1,17 +1,17 @@
 [package]
-name = "waveline-player"
-version = "0.7.2"
-description = "WaveLine 可视化音乐播放器"
+name = "sonivue-player"
+version = "0.8.0"
+description = "Sonivue Player 可视化音乐播放器"
 edition = "2021"
 rust-version = "1.77.2"
 license = "Apache-2.0"
 
 [lib]
-name = "waveline_player_lib"
+name = "sonivue_player_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "waveline-player"
+name = "sonivue-player"
 path = "src/main.rs"
 
 [build-dependencies]

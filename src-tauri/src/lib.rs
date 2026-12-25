@@ -356,7 +356,7 @@ fn start_media_server() -> Option<Arc<MediaServer>> {
   });
   let worker = srv.clone();
   std::thread::Builder::new()
-    .name("waveline-media".into())
+    .name("sonivue-media".into())
     .spawn(move || {
       for incoming in listener.incoming() {
         if let Ok(stream) = incoming {
@@ -509,7 +509,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
   let icon = Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
   TrayIconBuilder::with_id("main")
     .icon(icon)
-    .tooltip("WaveLine Player")
+    .tooltip("Sonivue Player")
     .menu(&menu)
     // Windows 默认左键也弹菜单，关掉它才能「左键点击 = 显示窗口」
     .show_menu_on_left_click(false)

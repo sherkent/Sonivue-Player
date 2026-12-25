@@ -520,8 +520,8 @@ const aboutPanel = $('about');
 const aboutBackdrop = $('aboutBackdrop');
 const aboutUpdate = $('aboutUpdate');
 const btnCheckUpdate = $('btnCheckUpdate') as HTMLButtonElement;
-const REPO_URL = 'https://github.com/sherkent/WaveLine-Player';
-const RELEASE_API = 'https://api.github.com/repos/sherkent/WaveLine-Player/releases/latest';
+const REPO_URL = 'https://github.com/sherkent/Sonivue-Player';
+const RELEASE_API = 'https://api.github.com/repos/sherkent/Sonivue-Player/releases/latest';
 const APP_VERSION: string = pkg.version;
 
 ($('aboutIcon') as HTMLImageElement).src = aboutIconUrl;
@@ -560,7 +560,7 @@ async function copyText(text: string): Promise<boolean> {
 $('btnRepo').addEventListener('click', () => { void openExternal(REPO_URL); });
 $('btnCopyVersion').addEventListener('click', (e) => {
   const btn = e.currentTarget as HTMLButtonElement;
-  void copyText('WaveLine Player ' + APP_VERSION).then((ok) => {
+  void copyText('Sonivue Player ' + APP_VERSION).then((ok) => {
     btn.textContent = ok ? '已复制' : '复制失败';
     setTimeout(() => { btn.textContent = '复制'; }, 1400);
   });
@@ -1082,7 +1082,7 @@ function frame(ts: number): void {
   }
 }
 if (import.meta.env.DEV) {
-  (window as unknown as { __waveline?: unknown }).__waveline = { visual, audio, player, settings, diag };
+  (window as unknown as { __sonivue?: unknown }).__sonivue = { visual, audio, player, settings, diag };
 }
 
 renderList();

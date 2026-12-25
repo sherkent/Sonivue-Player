@@ -300,7 +300,7 @@ function frame(ts: number): void {
 }
 // 开发环境诊断钩子：便于在无头浏览器里读渲染状态，不参与生产逻辑
 if (import.meta.env.DEV) {
-  (window as unknown as { __waveline?: unknown }).__waveline = { visual, audio, settings, diag };
+  (window as unknown as { __sonivue?: unknown }).__sonivue = { visual, audio, settings, diag };
 }
 
 renderList();

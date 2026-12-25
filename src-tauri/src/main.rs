@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-  waveline_player_lib::run()
+  sonivue_player_lib::run()
 }
