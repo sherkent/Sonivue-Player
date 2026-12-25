@@ -490,11 +490,30 @@ fn set_close_to_tray(on: bool) {
   CLOSE_TO_TRAY.store(on, Ordering::Relaxed);
 }
 
+/// WebView2 控制器当前是否已被标成不可见（由 set_webview_hidden 维护，避免重复调用）
+static WEBVIEW_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// 同步 WebView2 控制器的可见性。最小化与隐藏到托盘时必须显式置 false：
+/// wry 的 WM_SIZE 处理跳过了 SIZE_MINIMIZED，WebView2 不会自动把页面判成 hidden，
+/// 于是 rAF 继续跑、GPU 继续满载。置 false 后 Chromium 才会暂停渲染并节流定时器。
+fn set_webview_hidden(app: &AppHandle, hidden: bool) {
+  if WEBVIEW_HIDDEN.load(Ordering::Relaxed) == hidden {
+    return;
+  }
+  let Some(win) = app.get_webview_window("main") else { return };
+  let wv: &tauri::Webview<_> = win.as_ref();
+  let res = if hidden { wv.hide() } else { wv.show() };
+  if res.is_ok() {
+    WEBVIEW_HIDDEN.store(hidden, Ordering::Relaxed);
+  }
+}
+
 /// 把主窗口从托盘/最小化状态拉回前台
 fn show_main(app: &AppHandle) {
   if let Some(w) = app.get_webview_window("main") {
     let _ = w.show();
     let _ = w.unminimize();
+    set_webview_hidden(app, false);
     let _ = w.set_focus();
   }
 }
@@ -519,6 +538,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         if let Some(w) = app.get_webview_window("main") {
           let _ = w.hide();
         }
+        set_webview_hidden(app, true);
       }
       // app.exit 绕过 CloseRequested，天然不受「关闭到托盘」拦截
       "quit" => app.exit(0),
@@ -561,8 +581,8 @@ pub fn run() {
       build_tray(app.handle())?;
       Ok(())
     })
-    .on_window_event(|window, event| {
-      if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+    .on_window_event(|window, event| match event {
+      tauri::WindowEvent::CloseRequested { api, .. } => {
         if window.label() == "main" && CLOSE_TO_TRAY.load(Ordering::Relaxed) {
           // 拦截后进程与 WebView2 都留着，音频与系统媒体会话继续可用；
           // 真正的退出走托盘菜单的 app.exit(0)，不经过这条路径。
@@ -573,8 +593,17 @@ pub fn run() {
           // 让前端把 fullscreen / savedGeom 这些本地状态一并复位
           let _ = window.emit("tray://hidden", ());
           let _ = window.hide();
+          set_webview_hidden(window.app_handle(), true);
         }
       }
+      // 最小化时 tao 仍会派发 Resized（0×0），用 is_minimized() 区分最小化与普通缩放
+      tauri::WindowEvent::Resized(_) => {
+        if window.label() == "main" {
+          let minimized = window.is_minimized().unwrap_or(false);
+          set_webview_hidden(window.app_handle(), minimized);
+        }
+      }
+      _ => {}
     })
     .run(tauri::generate_context!())
     .expect("error while running tauri application")
