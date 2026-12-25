@@ -13,6 +13,10 @@ export interface MusicParams {
   loudness: number; // 当前音量在整首歌动态范围内的相对位置（0 最静 / 1 最响）
   /** 四条轨迹各自频段的自适应 onset 包络，顺序同 STREAM_BANDS：high/mid/lowMid/bass */
   bandBeat: [number, number, number, number];
+  /** 主旋律 MIDI 音高（48–88），0 表示该帧无明确主旋律；仅离线时间线产出 */
+  pitch: number;
+  /** 主旋律置信度 0..1 */
+  pitchConf: number;
   time: number;      // 秒
   dt: number;        // 帧间隔，秒
   /** 播放位置（秒）。由 Player 填写，音频特征层不产出；缺省按 0 处理 */
@@ -60,6 +64,8 @@ export function emptyParams(): MusicParams {
     bass: 0, lowMid: 0, mid: 0, high: 0, air: 0,
     rms: 0, peak: 0, flux: 0, beat: 0, centroid: 0, loudness: 0,
     bandBeat: [0, 0, 0, 0],
+    pitch: 0,
+    pitchConf: 0,
     time: 0, dt: 0.016,
   };
 }

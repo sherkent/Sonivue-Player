@@ -695,6 +695,8 @@ function applyVisualMode(id: VisualModeId, animate = true): void {
   const changed = themeState.options.visualMode !== id;
   themeState.options.visualMode = id;
   document.documentElement.dataset.viz = id;
+  // 离开钢琴模式时复位底部浮层，避免切回其它模式时 dock 停在半显状态
+  if (id !== 'piano') delete document.documentElement.dataset.dock;
   saveThemeState(themeState);
   syncSettingsUI();
   if (!visual) return;
@@ -711,14 +713,16 @@ document.querySelectorAll<HTMLInputElement>('input[name="visualMode"]').forEach(
   el.addEventListener('change', () => {
     if (!el.checked) return;
     applyVisualMode(el.value as VisualModeId);
-    setStatus('可视化：' + (el.value === 'hop' ? '浮空柱跳跃' : '四频段轨迹'));
+    setStatus('可视化：' + (el.value === 'hop' ? '浮空柱跳跃' : el.value === 'piano' ? '虚拟钢琴' : '四频段轨迹'));
   });
 });
-/** 快捷键 V：在两种场景之间来回切 */
+/** 快捷键 V：在三种场景之间循环切换 */
+const VIZ_ORDER: VisualModeId[] = ['trails', 'hop', 'piano'];
+const VIZ_NAMES: Record<VisualModeId, string> = { trails: '四频段轨迹', hop: '浮空柱跳跃', piano: '虚拟钢琴' };
 function toggleVisualMode(): void {
-  const next: VisualModeId = themeState.options.visualMode === 'hop' ? 'trails' : 'hop';
+  const next = VIZ_ORDER[(VIZ_ORDER.indexOf(themeState.options.visualMode) + 1) % VIZ_ORDER.length];
   applyVisualMode(next);
-  setStatus('可视化：' + (next === 'hop' ? '浮空柱跳跃' : '四频段轨迹'));
+  setStatus('可视化：' + VIZ_NAMES[next]);
 }
 /* 歌词时间偏移：正数表示歌词延后出现。只存选项，不触发调色板重算 */
 const lyricOffsetInput = $('lyricOffset') as HTMLInputElement;
@@ -750,8 +754,24 @@ lyricScaleInput.addEventListener('change', () => {
   $('lyric').classList.remove('is-resizing');
 });
 
+/* 钢琴视野远近：只推相机，不走 applyTheme（拖动时不必重算调色板与 shader 配色） */
+const pianoZoomInput = $('pianoZoom') as HTMLInputElement;
+function pianoZoomLabel(v: number): string {
+  if (v < 0.02) return '特写';
+  if (v > 0.98) return '完整 88 键';
+  return Math.round(v * 100) + '%';
+}
+function applyPianoZoom(): void {
+  const v = Math.min(1, Math.max(0, Number(pianoZoomInput.value) || 0));
+  themeState.options.pianoZoom = v;
+  $('pianoZoomOut').textContent = pianoZoomLabel(v);
+  visual?.setPianoZoom(v);
+  saveThemeState(themeState);
+}
+pianoZoomInput.addEventListener('input', applyPianoZoom);
+
 $('btnResetSettings').addEventListener('click', () => {
-  themeState.id = 'deep-teal';
+  themeState.id = 'midnight';
   themeState.accent = null;
   themeState.options = { ...DEFAULT_OPTIONS };
   applyTheme(themeState, visual);
@@ -776,6 +796,10 @@ function syncSettingsUI(): void {
   $('lyricOffsetOut').textContent = themeState.options.lyricOffset.toFixed(1) + ' s';
   lyricScaleInput.value = String(themeState.options.lyricScale);
   $('lyricScaleOut').textContent = Math.round(themeState.options.lyricScale * 100) + '%';
+  pianoZoomInput.value = String(themeState.options.pianoZoom);
+  $('pianoZoomOut').textContent = pianoZoomLabel(themeState.options.pianoZoom);
+  // 面板同步完把焦距推给相机：重置默认值、载入存档都靠这里落地
+  visual?.setPianoZoom(themeState.options.pianoZoom);
 }
 syncSettingsUI();
 // 关窗行为最终由 Rust 侧的 CloseRequested 拦截决定，启动时把本地偏好推一次
@@ -922,7 +946,21 @@ if (isTauri()) {
 // 用 pointerrawupdate：它在输入到达时立即触发，不等 rAF 对齐，比 pointermove 少一层排队；
 // 样式写入由浏览器按帧合并，所以这里不再套 rAF，避免又多延迟一帧。
 const cursorEl = $('cursor');
+
+/* 钢琴模式下 dock 收成浮层：指针进入画面下缘就唤出精简控制条，离开即没入。
+   由同一个指针监听顺带处理，避免再挂一个高频监听器。状态以 DOM 为准，切模式不会残留。 */
+const DOCK_PEEK_ZONE = 90;
+function setDockPeek(on: boolean): void {
+  if (on === (rootEl.dataset.dock === 'peek')) return;
+  if (on) rootEl.dataset.dock = 'peek';
+  else delete rootEl.dataset.dock;
+}
+function updateDockPeek(y: number): void {
+  setDockPeek(themeState.options.visualMode === 'piano' && y >= window.innerHeight - DOCK_PEEK_ZONE);
+}
+
 const moveCursor = (e: PointerEvent): void => {
+  updateDockPeek(e.clientY);
   if (!fullscreen || !themeState.options.cursor) return;
   cursorEl.style.transform = `translate3d(${e.clientX}px,${e.clientY}px,0)`;
 };
@@ -931,6 +969,9 @@ window.addEventListener(
   moveCursor as EventListener,
   { passive: true },
 );
+// 指针移出窗口或窗口失焦时指针不再上报，浮层要主动收起，避免停在那里
+window.addEventListener('pointerleave', () => setDockPeek(false), { passive: true });
+window.addEventListener('blur', () => setDockPeek(false));
 
 /* ── 拖放 ──
    桌面端必须走 Tauri 原生拖放：HTML5 的 DataTransfer 拿不到文件路径，拖进来的曲目
@@ -1009,7 +1050,10 @@ if (visual) visual.onStats = (fps, quality) => {
 const diag: { p?: import('../engine/types').MusicParams } = {};
 let lastTs = 0;
 let lastReadout = 0;
+let visualDisposed = false;
 function frame(ts: number): void {
+  // 已释放就不再续帧：否则 dispose 后仍会拿着失效的 renderer 继续渲染
+  if (visualDisposed) return;
   requestAnimationFrame(frame);
   // 后台标签页完全停：rAF 本身会被挂起，这里再挡一层，避免切回来时补一堆过期帧
   if (document.hidden) { lastTs = ts; return; }
@@ -1045,3 +1089,15 @@ renderList();
 renderTransport();
 renderTime();
 requestAnimationFrame(frame);
+
+/* 释放 GPU 资源：renderer、后处理链与全部常驻场景。
+   SPA 不主动释放只能等浏览器回收；开发期热更新每次替换模块都会新建一套，
+   不还旧的就会累积 WebGL 上下文，最终触发浏览器的上下文数量上限。 */
+function disposeVisual(): void {
+  if (visualDisposed) return;
+  visualDisposed = true;
+  visual?.dispose();
+  visual = null;
+}
+window.addEventListener('pagehide', disposeVisual, { once: true });
+if (import.meta.hot) import.meta.hot.dispose(disposeVisual);

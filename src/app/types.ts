@@ -49,7 +49,7 @@ export interface AppOptions {
   inspector: boolean;
   now: boolean;
   legend: boolean;
-  /** 可视化模式：trails = 四频段轨迹（默认），hop = 浮空柱跳跃 */
+  /** 可视化模式：trails = 四频段轨迹（默认），hop = 浮空柱跳跃，piano = 虚拟钢琴 */
   visualMode: VisualModeId;
   /** 歌词层（屏幕空间 DOM，不参与 WebGL 管线） */
   lyrics: boolean;
@@ -57,6 +57,8 @@ export interface AppOptions {
   lyricOffset: number;
   /** 歌词字号缩放（0.8–2.0，1 为基准）：只乘在 --lyric-size 上，保留响应式 clamp */
   lyricScale: number;
+  /** 钢琴模式视野远近：0 = 约 4 个八度特写，1 = 完整 88 键 */
+  pianoZoom: number;
   palette: boolean;
   /** 全屏时用页面自绘指针替代系统光标（默认关闭） */
   cursor: boolean;
@@ -69,6 +71,7 @@ export const DEFAULT_OPTIONS: AppOptions = {
   closeToTray: false,
   visualMode: 'trails',
   lyricOffset: 0, lyricScale: 1,
+  pianoZoom: 0,
 };
 
 /** 主题预设：界面变量由 CSS 的 [data-theme] 提供，这里只管可视化调色板与展示信息 */

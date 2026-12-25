@@ -201,6 +201,30 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 :root[data-viz="trails"] .viz-legend-hop{display:none}
 :root[data-viz="hop"] .viz-only-trails{display:none}
 :root[data-viz="trails"] .viz-only-hop{display:none}
+:root[data-viz="piano"] .viz-legend-trails,
+:root[data-viz="piano"] .viz-legend-hop,
+:root[data-viz="piano"] .viz-only-trails,
+:root[data-viz="piano"] .viz-only-hop{display:none}
+:root:not([data-viz="piano"]) .viz-legend-piano,
+:root:not([data-viz="piano"]) .viz-only-piano{display:none}
+/* 钢琴模式：音符从底部琴键升起，dock 会让出底部——收成浮层，
+   指针移到画面下缘时滑出精简控制条（传输/进度/音量），离开即没入 */
+:root[data-viz="piano"] .dock{
+  position:fixed;left:0;right:0;bottom:0;z-index:30;
+  margin:0;border-radius:0;border-left:0;border-right:0;border-bottom:0;
+  transform:translateY(104%);opacity:0;pointer-events:none;
+  transition:transform 240ms cubic-bezier(.22,.61,.36,1),opacity 180ms ease;
+}
+:root[data-viz="piano"][data-dock="peek"] .dock{transform:translateY(0);opacity:1;pointer-events:auto}
+/* 精简：次要操作（随机/循环）与快捷键提示行让位给画面 */
+:root[data-viz="piano"] .dock-foot,
+:root[data-viz="piano"] #shuffle,
+:root[data-viz="piano"] #repeat{display:none}
+/* 钢琴是沉浸演奏舞台：歌词上移，把中下部的光柱通道让出来 */
+:root[data-viz="piano"] .lyric{top:20%}
+/* 钢琴是沉浸演奏舞台：两侧曲库/引擎栏一并收起（顶栏保留用于切回），与全屏同款的单列布局 */
+:root[data-viz="piano"] .workspace{grid-template-columns:minmax(0,1fr)}
+:root[data-viz="piano"] .rail,:root[data-viz="piano"] .inspector{display:none}
 /* 跳跃模式的图例没有实时数值，色点用暖色区分「音乐输入」 */
 .viz-legend-hop .legend-dot{background:var(--accent);box-shadow:0 0 8px var(--accent)}
 .viz-legend-hop .legend-chip b{color:var(--ink)}
@@ -266,6 +290,7 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .fields .field{margin-top:14px}
 .field label{display:flex;justify-content:space-between;font-size:var(--step-small);color:var(--muted)}
 .field output{color:var(--accent);font-variant-numeric:tabular-nums}
+.field-hint{margin:6px 0 0;font-size:var(--step-small);color:var(--muted);line-height:1.45}
 /* 可视化模式：互斥选择用分段控件，不用开关样式（开关语义读起来像可以同时打开） */
 .viz-modes{display:flex;gap:8px;margin-top:8px}
 .viz-modes label{display:block;flex:1;position:relative;cursor:pointer}

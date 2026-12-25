@@ -16,7 +16,7 @@
         return raw === null ? fallback : JSON.parse(raw);
       } catch (e) { return fallback; }
     };
-    rootEl.dataset.theme = readSetting('theme', 'deep-teal') || 'deep-teal';
+    rootEl.dataset.theme = readSetting('theme', 'midnight') || 'midnight';
     var accent = readSetting('accent', null);
     if (accent) rootEl.style.setProperty('--accent', accent);
     var saved = readSetting('options', {}) || {};
@@ -28,7 +28,7 @@
     rootEl.dataset.lyric = flag('lyrics');
     rootEl.dataset.cursor = saved.cursor === true ? 'drawn' : 'system';
     /* 可视化模式只影响场景与图例语义，首帧就得对，否则会先闪一下轨迹图例 */
-    rootEl.dataset.viz = saved.visualMode === 'hop' ? 'hop' : 'trails';
+    rootEl.dataset.viz = saved.visualMode === 'hop' ? 'hop' : saved.visualMode === 'piano' ? 'piano' : 'trails';
   } catch (e) {}
 </script>
 <link rel="stylesheet" href="/src/app/app.css">
@@ -185,6 +185,12 @@
         <span class="legend-chip"><span class="legend-dot"></span><b>音量</b> 力度</span>
         <span class="legend-chip"><span class="legend-dot"></span><b>高频</b> 粒子</span>
       </div>
+      <div class="viz-legend viz-legend-piano" aria-label="钢琴模式的音乐映射">
+        <span class="legend-chip"><span class="legend-dot"></span><b>旋律</b> 主角</span>
+        <span class="legend-chip"><span class="legend-dot"></span><b>onset</b> 伴奏</span>
+        <span class="legend-chip"><span class="legend-dot"></span><b>能量</b> 力度</span>
+        <span class="legend-chip"><span class="legend-dot"></span><b>高频</b> 星尘</span>
+      </div>
     </main>
 
     <!-- 右：音乐驱动参数与引擎通道 -->
@@ -201,6 +207,8 @@
           <p class="sect-note viz-only-trails">每个点只认自己频段的节拍折向，圆点随该频段的 onset 脉冲。</p>
           <h3 class="viz-only-hop">跳跃映射</h3>
           <p class="sect-note viz-only-hop">节拍推动角色跳向下一根柱子并压在拍上，低频塑造脚下的世界，全曲相对音量决定起跳力度，高频点亮周围空间。</p>
+          <h3 class="viz-only-piano">钢琴映射</h3>
+          <p class="sect-note viz-only-piano">离线分析逐帧提取主旋律音高，化作暖色主角音符；四路频段 onset 退居为冷色伴奏点缀，力度决定发光与上升高度，视野跟随旋律音区平移。</p>
           <div id="bandRows" class="bands"></div>
         </section>
         <section class="sect">
@@ -310,7 +318,13 @@
         <div class="viz-modes" role="radiogroup" aria-label="可视化模式">
           <label><input type="radio" name="visualMode" value="trails" checked><span>四频段轨迹</span></label>
           <label><input type="radio" name="visualMode" value="hop"><span>浮空柱跳跃</span></label>
+          <label><input type="radio" name="visualMode" value="piano"><span>虚拟钢琴</span></label>
         </div>
+      </div>
+      <div class="field viz-only-piano">
+        <label for="pianoZoom">钢琴视野远近 <output id="pianoZoomOut">特写</output></label>
+        <input type="range" id="pianoZoom" min="0" max="1" step="0.01" value="0" aria-label="钢琴视野远近">
+        <p class="field-hint">拉到底即完整 88 键，琴身随视野拉远渐显，此时机位停在键盘正中、不再左右跟随</p>
       </div>
       <div class="option-list">
         <label><input type="checkbox" id="optRail" checked><span>曲库侧栏</span></label>

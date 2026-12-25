@@ -202,6 +202,10 @@ export function computeFeatures(
     centroid: e.centroid,
     loudness: d.loudness,
     bandBeat,
+    // 实时链不做音高检测（2048 窗 + 逐帧谐波求和太贵，且实时本就不求准确）；
+    // 需要主旋律时由离线时间线产出，见 pitch.ts
+    pitch: 0,
+    pitchConf: 0,
     time,
     dt,
   };

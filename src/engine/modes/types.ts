@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { EngineSettings, MusicParams, QualityLevel, ShaderPalette } from '../types';
 
 /** 可切换的可视化模式标识；顺序即设置面板里的展示顺序 */
-export type VisualModeId = 'trails' | 'hop';
+export type VisualModeId = 'trails' | 'hop' | 'piano';
 
 /**
  * 一种可视化场景。宿主（VisualEngine）只管 canvas、renderer、DPR、画质自适应与后处理，

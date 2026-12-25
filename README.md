@@ -6,7 +6,7 @@
 
 把本地音乐文件夹变成一座会随旋律折转前进的舞台：四条轨迹各自倾听一个频段的鼓点，速度跟随全曲强弱起伏。
 
-![Version](https://img.shields.io/badge/version-0.6.0-4FD8C0?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.7.2-4FD8C0?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows-67A8F5?style=flat-square)
 ![Tauri](https://img.shields.io/badge/Tauri-2.9.5-24C8DB?style=flat-square)
 ![Three.js](https://img.shields.io/badge/Three.js-0.170.0-black?style=flat-square)
@@ -79,7 +79,7 @@ npm run tauri build
 
 ```text
 src-tauri/target/release/waveline-player.exe                           # 可直接运行的程序
-src-tauri/target/release/bundle/nsis/WaveLine Player_0.6.0_x64-setup.exe  # NSIS 安装包
+src-tauri/target/release/bundle/nsis/WaveLine Player_0.7.2_x64-setup.exe  # NSIS 安装包
 ```
 
 ### 调试入口

@@ -20,6 +20,21 @@ function makeRT(w: number, h: number, depth = false): THREE.WebGLRenderTarget {
 }
 
 /**
+ * 后处理的按模式参数。三套场景的深度与混合假设不同，共用一套固定参数时
+ * 只能迁就其中一个：轨迹要克制的辉光，钢琴要霓虹感的厚光晕。
+ */
+export interface PostProfile {
+  /** 亮部提取阈值：越低进入辉光的范围越广，光晕越厚 */
+  bloomThreshold: number;
+  /** 辉光强度倍率：只放大 bloom，不影响底色（合成 shader 里 base 与 bloom 分开相加） */
+  glowScale: number;
+  /** 是否允许屏幕余晖：离散音符场景开拖影只会把画面糊成一片，故强制关闭 */
+  allowFeedback: boolean;
+}
+
+const BASE_PROFILE: PostProfile = { bloomThreshold: 0.30, glowScale: 1, allowFeedback: true };
+
+/**
  * 后处理链：场景 → 反馈拖影(ping-pong) → 亮部提取 → 双向高斯 → 合成到屏幕
  * 每帧 6 个全屏 pass，几何体只有一个 quad，draw call 极少。
  */
@@ -42,6 +57,7 @@ export class PostChain {
 
   private bloomW = 1;
   private bloomH = 1;
+  private profile: PostProfile = BASE_PROFILE;
 
   constructor(renderer: THREE.WebGLRenderer, w: number, h: number) {
     this.renderer = renderer;
@@ -108,10 +124,14 @@ export class PostChain {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** 切换可视化模式时调用：只换参数，不重建 RT */
+  setProfile(p: PostProfile): void { this.profile = p; }
+
   render(p: MusicParams, s: EngineSettings): void {
     // 屏幕余晖默认关：轨迹本身是持久几何，不需要临时拖影；关掉时直接跳过该 pass
+    const useFeedback = s.feedback && this.profile.allowFeedback;
     let base: THREE.Texture = this.sceneRT.texture;
-    if (s.feedback) {
+    if (useFeedback) {
       const f = this.feedbackMat.uniforms;
       f.uScene.value = this.sceneRT.texture;
       f.uPrev.value = this.prevRT.texture;
@@ -128,6 +148,7 @@ export class PostChain {
 
     // 亮部提取（关 Bloom 时直接跳过模糊，合成里乘 0）
     this.brightMat.uniforms.uTex.value = base;
+    this.brightMat.uniforms.uThreshold.value = this.profile.bloomThreshold;
     if (s.bloom) {
       this.run(this.brightMat, this.brightRT);
       this.blurMat.uniforms.uTex.value = this.brightRT.texture;
@@ -142,11 +163,11 @@ export class PostChain {
     const c = this.compositeMat.uniforms;
     c.uBase.value = base;
     c.uBloom.value = this.brightRT.texture;
-    c.uGlow.value = s.glow;
+    c.uGlow.value = s.glow * this.profile.glowScale;
     c.uBloomOn.value = s.bloom ? 1 : 0;
     this.run(this.compositeMat, null);
 
-    if (s.feedback) {
+    if (useFeedback) {
       const tmp = this.prevRT;
       this.prevRT = this.nextRT;
       this.nextRT = tmp;

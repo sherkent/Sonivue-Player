@@ -1,4 +1,5 @@
 import { computeFeatures, createFeatureState } from './features';
+import { PitchTracker } from './pitch';
 import type { MusicParams } from '../engine/types';
 
 /**
@@ -15,10 +16,14 @@ const FPS = 60;
 /** 与实时分析链保持同样的窗长，频段划分才能对齐 */
 const FFT_SIZE = 2048;
 const BINS = FFT_SIZE / 2;
-/** 每帧存 11 个音乐参数 + 4 个频段 onset，量化成 0..255 的单字节 */
-const STRIDE = 15;
+/** 每帧存 11 个音乐参数 + 4 个频段 onset + 主旋律音高与置信度 */
+const STRIDE = 17;
 const SLOT_RMS = 5;
 const SLOT_LOUDNESS = 10;
+/** 主旋律 MIDI 音高（0 = 该帧无明确主旋律）；音高是离散值，不做插值 */
+const SLOT_PITCH = 15;
+/** 主旋律置信度 0..255 */
+const SLOT_CONF = 16;
 /** 与 AnalyserNode 相同的 dB 映射范围，离线特征与实时特征处于同一量纲 */
 const MIN_DB = -85;
 const MAX_DB = -12;
@@ -201,6 +206,7 @@ export async function analyzeAudio(
   const wave = new Uint8Array(FFT_SIZE);
   const prevMag = new Float32Array(BINS);
   const state = createFeatureState(BINS);
+  const pitch = new PitchTracker(sampleRate, FFT_SIZE);
 
   const quant = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 255 : (v * 255 + 0.5) | 0);
 
@@ -252,6 +258,10 @@ export async function analyzeAudio(
     data8[o + 12] = quant(p.bandBeat[1]);
     data8[o + 13] = quant(p.bandBeat[2]);
     data8[o + 14] = quant(p.bandBeat[3]);
+    // 主旋律音高：谐波求和 + 时间先验，输出单音高与置信度
+    const pr = pitch.update(prevMag, p.rms);
+    data8[o + SLOT_PITCH] = pr.midi;
+    data8[o + SLOT_CONF] = quant(pr.conf);
 
     if ((f + 1) % CHUNK === 0) {
       if (opts.onProgress) opts.onProgress((f + 1) / frames);
@@ -362,6 +372,9 @@ export function sampleTimeline(
   out.bandBeat[1] = mix(12);
   out.bandBeat[2] = mix(13);
   out.bandBeat[3] = mix(14);
+  // 音高不能插值（会得到不存在的中间音），取离当前时刻更近的那一帧
+  out.pitch = d[m < 0.5 ? a + SLOT_PITCH : b + SLOT_PITCH];
+  out.pitchConf = mix(SLOT_CONF);
   out.time = renderTime;
   out.dt = dt;
 }

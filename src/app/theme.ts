@@ -10,14 +10,16 @@ export interface ThemeState {
 }
 
 export function loadThemeState(fallback: AppOptions): ThemeState {
-  const id = getSetting<string>('theme', 'deep-teal');
-  const known = THEME_PRESETS.some((t) => t.id === id) ? id : 'deep-teal';
+  const id = getSetting<string>('theme', 'midnight');
+  const known = THEME_PRESETS.some((t) => t.id === id) ? id : 'midnight';
   const options = { ...fallback, ...getSetting<Partial<AppOptions>>('options', {}) };
   // 数值选项要兜底：存进 0 或 NaN 会让歌词层直接塌掉
   if (!Number.isFinite(options.lyricScale)) options.lyricScale = fallback.lyricScale;
   options.lyricScale = Math.min(2, Math.max(0.8, options.lyricScale));
+  if (!Number.isFinite(options.pianoZoom)) options.pianoZoom = fallback.pianoZoom;
+  options.pianoZoom = Math.min(1, Math.max(0, options.pianoZoom));
   // 模式标识可能来自旧版本存档或被手改过的 localStorage，不认识就退回默认轨迹模式
-  if (options.visualMode !== 'trails' && options.visualMode !== 'hop') options.visualMode = fallback.visualMode;
+  if (options.visualMode !== 'trails' && options.visualMode !== 'hop' && options.visualMode !== 'piano') options.visualMode = fallback.visualMode;
   return {
     id: known,
     accent: getSetting<string | null>('accent', null),

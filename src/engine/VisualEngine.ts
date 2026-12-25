@@ -2,6 +2,19 @@ import * as THREE from 'three';
 import { PostChain } from './PostChain';
 import { TrailMode } from './modes/TrailMode';
 import { HopMode } from './modes/hop/HopMode';
+import { PianoMode } from './modes/piano/PianoMode';
+import type { PostProfile } from './PostChain';
+
+/**
+ * 每套场景的后处理参数。共用一套参数只能迁就一个模式：
+ * 轨迹是细线，辉光太重会糊成雾；钢琴是霓虹琴键，需要更厚的辉光才立得住；
+ * 离散音符场景开屏幕余晖只会拖出残影，所以钢琴强制关闭。
+ */
+const POST_PROFILES: Record<VisualModeId, PostProfile> = {
+  trails: { bloomThreshold: 0.30, glowScale: 1.0, allowFeedback: true },
+  hop: { bloomThreshold: 0.28, glowScale: 1.1, allowFeedback: true },
+  piano: { bloomThreshold: 0.26, glowScale: 1.45, allowFeedback: false },
+};
 import type { VisualMode, VisualModeId } from './modes/types';
 import {
   DEFAULT_SETTINGS, QUALITY_LEVELS,
@@ -36,6 +49,8 @@ export class VisualEngine {
   private frames = 0;
   private lastQualityChangeFrame = -1000;
   private lowFx = false;
+  /** 钢琴视野远近，场景创建时与切换时都要用，所以存在引擎层 */
+  private pianoZoom = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     // ?capture=1 只用于无头浏览器取证：保留绘制缓冲，便于 toDataURL 导出 GPU 帧
@@ -62,6 +77,7 @@ export class VisualEngine {
     const rw = Math.round(this.width * q.dpr * q.rtScale);
     const rh = Math.round(this.height * q.dpr * q.rtScale);
     this.post = new PostChain(this.renderer, rw, rh);
+    this.applyPostProfile(this.modeId);
     this.applyQuality();
 
     window.addEventListener('resize', () => {
@@ -79,9 +95,14 @@ export class VisualEngine {
   private ensureMode(id: VisualModeId): VisualMode {
     const cached = this.modes.get(id);
     if (cached) return cached;
-    const created: VisualMode = id === 'hop' ? new HopMode(this.width / this.height) : new TrailMode(this.width / this.height);
+    const created: VisualMode = id === 'hop'
+      ? new HopMode(this.width / this.height)
+      : id === 'piano'
+        ? new PianoMode(this.width / this.height)
+        : new TrailMode(this.width / this.height);
     if (this.palette) created.setPalette(this.palette);
     created.setQuality(QUALITY_LEVELS[this.qIndex]);
+    if (id === 'piano') (created as PianoMode).setZoom(this.pianoZoom);
     this.modes.set(id, created);
     return created;
   }
@@ -93,6 +114,19 @@ export class VisualEngine {
     if (id === this.modeId && this.modes.has(id)) return;
     this.mode = this.ensureMode(id);
     this.modeId = id;
+    this.applyPostProfile(id);
+  }
+
+  /** 后处理参数跟着模式走，与场景一起切换，避免两个模式抢同一套辉光强度 */
+  private applyPostProfile(id: VisualModeId): void {
+    this.post.setProfile(POST_PROFILES[id]);
+  }
+
+  /** 钢琴视野远近（0 特写 / 1 完整键盘）。场景尚未创建时先存着，创建后补上 */
+  setPianoZoom(zoom: number): void {
+    this.pianoZoom = Math.min(1, Math.max(0, zoom));
+    const m = this.modes.get('piano');
+    if (m) (m as PianoMode).setZoom(this.pianoZoom);
   }
 
   /** 显示器像素比：Windows 上 125% / 150% 缩放很常见，跨屏拖动时还会变 */
