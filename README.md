@@ -183,6 +183,26 @@ flowchart LR
 
 ---
 
+## 致谢（Acknowledgments）
+
+感谢以下用户为项目提供建议、反馈和支持：
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/Night-Snow">
+        <img src="https://github.com/Night-Snow.png" width="80" alt="Night-Snow"/>
+        <br />
+        <sub><b>Night-Snow</b></sub>
+      </a>
+      <br />
+      💡 Ideas & Suggestions
+    </td>
+  </tr>
+</table>
+
+---
+
 ## 🤝 二次开发提示
 
 - 四频段顺序 `high / mid / lowMid / bass` 在 `src/engine/types.ts`、`src/audio/features.ts`、`src/engine/TrailStream.ts` 之间是固定契约，调整时不要改变顺序映射。
