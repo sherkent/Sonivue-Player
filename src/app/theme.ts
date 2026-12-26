@@ -63,7 +63,6 @@ export function applyTheme(state: ThemeState, visual: VisualEngine | null): stri
 
   // 布局开关的 CSS 选择器挂在 :root 上，dataset 必须写同一节点（index.html 预热脚本也写这里）
   const o = state.options;
-  root.dataset.rail = o.rail ? 'on' : 'off';
   root.dataset.inspector = o.inspector ? 'on' : 'off';
   root.dataset.now = o.now ? 'on' : 'off';
   root.dataset.legend = o.legend ? 'on' : 'off';

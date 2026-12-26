@@ -12,6 +12,7 @@ import { saveLibrary, loadLibrary, clearLibrary } from './store';
 import { applyTheme, loadThemeState, presetById, saveThemeState } from './theme';
 import { DEFAULT_OPTIONS, THEME_PRESETS, type ScannedFile, type Track, type VisualModeId } from './types';
 import { loadLyrics, lyricIndexAt, type LyricTimeline } from './lyrics';
+import { AppShell, type ViewId } from './shell';
 import { openUrl } from '@tauri-apps/plugin-opener';
 // 版本号直接取 package.json，避免关于界面与打包配置各写一份
 import pkg from '../../package.json';
@@ -27,6 +28,7 @@ const dirInput = $('dirInput') as HTMLInputElement;
 const seek = $('seek') as HTMLInputElement;
 const vol = $('vol') as HTMLInputElement;
 const statusEl = $('status');
+const shell = new AppShell();
 let seeking = false;
 
 /* ── 引擎 ── */
@@ -177,7 +179,7 @@ function renderList(): void {
   host.textContent = '';
   const list = player.visible;
   $('listCount').textContent = String(list.length);
-  $('chipLib').innerHTML = '<strong>' + player.tracks.length + '</strong> 首';
+  $('navLibraryCount').textContent = String(player.tracks.length);
   $('emptyState').hidden = player.tracks.length > 0;
   $('hint').hidden = player.tracks.length > 0;
   ($('prev') as HTMLButtonElement).disabled = list.length < 2;
@@ -232,6 +234,9 @@ function renderList(): void {
 function renderNow(t: Track | null): void {
   const card = $('nowCard');
   card.hidden = !t;
+  $('sideNowTitle').textContent = t ? t.title : '尚未播放';
+  $('sideNowArtist').textContent = t ? (t.artist || '未知艺术家') : '从歌单选择音乐';
+  $('sidebarNow').classList.toggle('has-track', !!t);
   if (!t) return;
   const img = $('cover') as HTMLImageElement;
   const fallback = $('coverFallback');
@@ -504,20 +509,7 @@ seek.addEventListener('change', () => {
   renderTime();
 });
 
-/* ── 设置抽屉 ── */
-const settingsPanel = $('settings');
-const settingsBackdrop = $('settingsBackdrop');
-function openSettings(open: boolean): void {
-  settingsPanel.hidden = !open;
-  settingsBackdrop.hidden = !open;
-}
-$('btnTheme').addEventListener('click', () => openSettings(settingsPanel.hidden));
-$('btnCloseSettings').addEventListener('click', () => openSettings(false));
-settingsBackdrop.addEventListener('click', () => openSettings(false));
-
-/* ── 关于 ── */
-const aboutPanel = $('about');
-const aboutBackdrop = $('aboutBackdrop');
+/* ── 关于与更新 ── */
 const aboutUpdate = $('aboutUpdate');
 const btnCheckUpdate = $('btnCheckUpdate') as HTMLButtonElement;
 const REPO_URL = 'https://github.com/sherkent/Sonivue-Player';
@@ -526,16 +518,6 @@ const APP_VERSION: string = pkg.version;
 
 ($('aboutIcon') as HTMLImageElement).src = aboutIconUrl;
 $('aboutVersion').textContent = APP_VERSION;
-
-function openAbout(open: boolean): void {
-  aboutPanel.hidden = !open;
-  aboutBackdrop.hidden = !open;
-  if (open) openSettings(false);
-  else aboutUpdate.hidden = true;
-}
-$('btnAbout').addEventListener('click', () => openAbout(aboutPanel.hidden));
-$('btnCloseAbout').addEventListener('click', () => openAbout(false));
-aboutBackdrop.addEventListener('click', () => openAbout(false));
 
 async function openExternal(url: string): Promise<void> {
   try { await openUrl(url); }
@@ -666,9 +648,9 @@ $('btnResetAccent').addEventListener('click', () => {
   syncSettingsUI();
 });
 /** 只列布尔型选项：AppOptions 里还有 lyricOffset 这种数值项，不能进勾选表 */
-type BooleanOption = 'rail' | 'inspector' | 'now' | 'legend' | 'lyrics' | 'palette' | 'cursor' | 'closeToTray';
+type BooleanOption = 'inspector' | 'now' | 'legend' | 'lyrics' | 'palette' | 'cursor' | 'closeToTray';
 const optionInputs: Array<[string, BooleanOption]> = [
-  ['optRail', 'rail'], ['optInspector', 'inspector'], ['optNow', 'now'],
+  ['optInspector', 'inspector'], ['optNow', 'now'],
   ['optLegend', 'legend'], ['optLyrics', 'lyrics'], ['optPalette', 'palette'], ['optCursor', 'cursor'],
   ['optCloseToTray', 'closeToTray'],
 ];
@@ -804,9 +786,6 @@ function syncSettingsUI(): void {
 syncSettingsUI();
 // 关窗行为最终由 Rust 侧的 CloseRequested 拦截决定，启动时把本地偏好推一次
 if (isTauri()) void setCloseToTray(themeState.options.closeToTray);
-$('btnCollapseRail').addEventListener('click', () => {
-  themeState.options.rail = false; applyTheme(themeState, visual); syncSettingsUI();
-});
 $('btnCollapseInspector').addEventListener('click', () => {
   themeState.options.inspector = false; applyTheme(themeState, visual); syncSettingsUI();
 });
@@ -823,6 +802,10 @@ let fullscreen = false;
 let savedGeom: {
   position: PhysicalPosition; size: PhysicalSize; maximized: boolean;
 } | null = null;
+/** 从非舞台页进入沉浸时记下原页面，退出后回到用户刚才的位置。 */
+let viewBeforeFullscreen: ViewId | null = null;
+/** 浏览器全屏退出与同一次 Esc 的 keydown 可能相邻触发，避免把刚恢复的页面又切回舞台。 */
+let fullscreenExitAt = 0;
 const rootEl = document.documentElement;
 
 function paintFullscreen(on: boolean): void {
@@ -833,6 +816,14 @@ function paintFullscreen(on: boolean): void {
 /** 幂等：状态没变就不动 DOM */
 function applyFullscreen(on: boolean): void {
   if (fullscreen === on && rootEl.dataset.fullscreen === String(on)) return;
+  if (on && !fullscreen) {
+    viewBeforeFullscreen = shell.view;
+    if (shell.view !== 'player') shell.show('player', false);
+  } else if (!on && viewBeforeFullscreen) {
+    shell.show(viewBeforeFullscreen, false);
+    viewBeforeFullscreen = null;
+    fullscreenExitAt = performance.now();
+  }
   fullscreen = on;
   paintFullscreen(on);
   if (on) { armIdle(); return; }
@@ -956,7 +947,7 @@ function setDockPeek(on: boolean): void {
   else delete rootEl.dataset.dock;
 }
 function updateDockPeek(y: number): void {
-  setDockPeek(themeState.options.visualMode === 'piano' && y >= window.innerHeight - DOCK_PEEK_ZONE);
+  setDockPeek(shell.view === 'player' && themeState.options.visualMode === 'piano' && y >= window.innerHeight - DOCK_PEEK_ZONE);
 }
 
 const moveCursor = (e: PointerEvent): void => {
@@ -1025,7 +1016,13 @@ if (isTauri()) {
 
 /* ── 快捷键 ── */
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { openSettings(false); openAbout(false); return; }
+  if (e.key === 'Escape') {
+    if (performance.now() - fullscreenExitAt < 200) return;
+    if (shell.view === 'settings' || shell.view === 'about') {
+      shell.show('player');
+      return;
+    }
+  }
   const tag = (e.target as HTMLElement)?.tagName || '';
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
   switch (e.code) {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-view="player">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -21,7 +21,6 @@
     if (accent) rootEl.style.setProperty('--accent', accent);
     var saved = readSetting('options', {}) || {};
     var flag = function (key) { return saved[key] === false ? 'off' : 'on'; };
-    rootEl.dataset.rail = flag('rail');
     rootEl.dataset.inspector = flag('inspector');
     rootEl.dataset.now = flag('now');
     rootEl.dataset.legend = flag('legend');
@@ -66,85 +65,70 @@
 <canvas id="gl" aria-label="Three.js + GLSL 音频可视化画布"></canvas>
 
 <div class="app" id="app">
-  <header class="topbar">
+  <aside class="sidebar" aria-label="应用导航">
     <div class="brand">
       <svg class="brand-mark" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <path d="M2 17h3l3-9 4 18 4-14 3 9 3-5 3 3h7"/>
       </svg>
       <div>
-        <h1>声形 SONIVUE</h1>
-        <p>本地音乐 · 实时 FFT · 会跳舞的线</p>
+        <strong class="brand-name">声形 SONIVUE</strong>
+        <p>本地音乐播放器</p>
       </div>
     </div>
-    <div class="chips">
-      <span class="chip" id="chipGL">WebGL <strong>检测中</strong></span>
-      <span class="chip chip-key" id="chipFps">FPS <strong>—</strong></span>
-      <span class="chip" id="chipQ">画质 <strong>高</strong></span>
-      <span class="chip" id="chipLib"><strong>0</strong> 首</span>
-    </div>
-    <div class="top-actions">
-      <button class="icon-btn" id="btnTheme" type="button" aria-label="主题与显示设置" title="主题与显示设置">
-        <svg aria-hidden="true"><use href="#ph-gear-six"/></svg>
-      </button>
-      <button class="icon-btn" id="btnAbout" type="button" aria-label="关于本软件" title="关于本软件">
-        <svg aria-hidden="true"><use href="#ph-info"/></svg>
-      </button>
-      <button class="icon-btn" id="btnFullscreen" type="button" aria-label="进入全屏" title="进入全屏 (F)">
-        <svg id="fsIcon" aria-hidden="true"><use href="#ph-corners-out"/></svg>
-      </button>
-    </div>
-  </header>
+    <nav class="nav" aria-label="主导航">
+      <span class="nav-label">播放</span>
+      <a class="nav-item" href="#player" data-view-link="player" aria-label="舞台：可视化播放" title="舞台">
+        <span class="nav-icon"><svg aria-hidden="true"><use href="#ph-play-fill"/></svg></span>
+        <span class="nav-copy"><strong>舞台</strong><small>可视化播放</small></span>
+      </a>
+      <a class="nav-item" href="#library" data-view-link="library" aria-label="歌单：本地曲库" title="歌单">
+        <span class="nav-icon"><svg aria-hidden="true"><use href="#ph-music-note"/></svg></span>
+        <span class="nav-copy"><strong>歌单</strong><small>本地曲库</small></span>
+        <span class="nav-count" id="navLibraryCount">0</span>
+      </a>
+      <span class="nav-label nav-label-system">应用</span>
+      <a class="nav-item" href="#settings" data-view-link="settings" aria-label="设置：主题与显示" title="设置">
+        <span class="nav-icon"><svg aria-hidden="true"><use href="#ph-gear-six"/></svg></span>
+        <span class="nav-copy"><strong>设置</strong><small>主题与显示</small></span>
+      </a>
+      <a class="nav-item" href="#about" data-view-link="about" aria-label="关于：版本与更新" title="关于">
+        <span class="nav-icon"><svg aria-hidden="true"><use href="#ph-info"/></svg></span>
+        <span class="nav-copy"><strong>关于</strong><small>版本与更新</small></span>
+      </a>
+    </nav>
+    <a class="sidebar-now" id="sidebarNow" href="#player" aria-label="查看正在播放的舞台" title="查看舞台">
+      <span class="sidebar-now-cover" aria-hidden="true"><svg><use href="#ph-music-note"/></svg></span>
+      <span class="sidebar-now-copy">
+        <small>当前曲目</small>
+        <strong id="sideNowTitle">尚未播放</strong>
+        <span id="sideNowArtist">从歌单选择音乐</span>
+      </span>
+    </a>
+    <div class="sidebar-foot"><span class="local-dot" aria-hidden="true"></span>本地运行 · 数据不上传</div>
+  </aside>
 
-  <div class="workspace">
-    <!-- 左：曲库 / 播放列表 -->
-    <aside class="rail" id="rail" aria-label="曲库与播放列表">
-      <div class="rail-head">
-        <div>
-          <h2>曲库</h2>
-          <p id="scanStatus">尚未扫描本地音乐</p>
+  <div class="shell-main">
+    <header class="topbar">
+      <div class="view-heading">
+        <span class="eyebrow" id="viewKicker">正在播放</span>
+        <h1 id="viewTitle">舞台</h1>
+        <p id="viewDescription">让音乐驱动轨迹、柱阵与琴键</p>
+      </div>
+      <div class="topbar-tools">
+        <div class="chips">
+          <span class="chip" id="chipGL">WebGL <strong>检测中</strong></span>
+          <span class="chip chip-key" id="chipFps">FPS <strong>—</strong></span>
+          <span class="chip" id="chipQ">画质 <strong>高</strong></span>
         </div>
-        <button class="icon-btn small" id="btnCollapseRail" type="button" aria-label="收起曲库栏" title="收起曲库栏">
-          <svg aria-hidden="true"><use href="#ph-caret-left"/></svg>
+        <button class="icon-btn" id="btnFullscreen" type="button" aria-label="进入全屏" title="进入全屏 (F)">
+          <svg id="fsIcon" aria-hidden="true"><use href="#ph-corners-out"/></svg>
         </button>
       </div>
-      <div class="rail-actions">
-        <button class="btn primary" id="btnScan" type="button">
-          <svg aria-hidden="true"><use href="#ph-folder"/></svg>
-          扫描文件夹
-        </button>
-        <button class="btn" id="btnPick" type="button" title="选择音频文件">选择文件</button>
-      </div>
-      <div class="rail-tools">
-        <label class="search-wrap">
-          <svg aria-hidden="true"><use href="#ph-magnifying-glass"/></svg>
-          <input type="search" id="search" placeholder="搜索标题 / 艺术家 / 专辑" aria-label="搜索曲库">
-        </label>
-        <div class="sort-row">
-          <label for="sort">排序</label>
-          <select id="sort" aria-label="播放列表排序">
-            <option value="default">扫描顺序</option>
-            <option value="title">按标题</option>
-            <option value="artist">按艺术家</option>
-            <option value="duration">按时长</option>
-          </select>
-          <span class="count" id="listCount">0</span>
-        </div>
-      </div>
-      <div class="rail-scroll">
-        <div class="empty" id="emptyState">
-          <svg aria-hidden="true"><use href="#ph-folder-plus"/></svg>
-          <strong>曲库还是空的</strong>
-          <p>点「扫描文件夹」选一个音乐目录，<br>或把音频 / 文件夹拖进窗口。</p>
-        </div>
-        <ol class="playlist" id="playlist"></ol>
-      </div>
-      <div class="rail-foot">
-        <button class="link-btn" id="btnRestore" type="button">恢复上次曲库</button>
-        <button class="link-btn danger" id="btnClear" type="button">清空曲库</button>
-      </div>
-    </aside>
+    </header>
 
-    <!-- 中：可视化舞台 + 当前歌曲信息 -->
+    <main class="view-host" id="viewHost">
+      <section class="page page-player" data-view-panel="player" aria-labelledby="viewTitle">
+        <div class="workspace">
     <main class="stage-area" aria-label="可视化舞台">
       <div class="center-hint" id="hint">
         <h2>把音乐交给我</h2>
@@ -246,6 +230,205 @@
       </div>
     </aside>
   </div>
+      </section>
+
+      <section class="page page-library page-scroll" data-view-panel="library" aria-labelledby="viewTitle" hidden>
+        <div class="library-shell">
+          <div class="library-head">
+            <div>
+              <span class="page-kicker">本地媒体</span>
+              <h2>我的歌单</h2>
+              <p id="scanStatus">尚未扫描本地音乐</p>
+            </div>
+            <div class="library-actions">
+              <button class="btn primary" id="btnScan" type="button">
+                <svg aria-hidden="true"><use href="#ph-folder"/></svg>
+                扫描文件夹
+              </button>
+              <button class="btn" id="btnPick" type="button" title="选择音频文件">选择文件</button>
+            </div>
+          </div>
+          <div class="library-tools">
+            <label class="search-wrap">
+              <svg aria-hidden="true"><use href="#ph-magnifying-glass"/></svg>
+              <input type="search" id="search" placeholder="搜索标题 / 艺术家 / 专辑" aria-label="搜索曲库">
+            </label>
+            <div class="sort-row">
+              <label for="sort">排序</label>
+              <select id="sort" aria-label="播放列表排序">
+                <option value="default">扫描顺序</option>
+                <option value="title">按标题</option>
+                <option value="artist">按艺术家</option>
+                <option value="duration">按时长</option>
+              </select>
+              <span class="count" id="listCount">0</span>
+            </div>
+          </div>
+          <div class="library-scroll">
+            <div class="empty" id="emptyState">
+              <svg aria-hidden="true"><use href="#ph-folder-plus"/></svg>
+              <strong>曲库还是空的</strong>
+              <p>点「扫描文件夹」选一个音乐目录，或把音频 / 文件夹拖进窗口。</p>
+            </div>
+            <ol class="playlist" id="playlist"></ol>
+          </div>
+          <div class="library-foot">
+            <span>曲目只保存在这台设备上</span>
+            <div>
+              <button class="link-btn" id="btnRestore" type="button">恢复上次曲库</button>
+              <button class="link-btn danger" id="btnClear" type="button">清空曲库</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="page page-settings page-scroll" data-view-panel="settings" aria-labelledby="viewTitle" hidden>
+        <div class="settings-grid">
+          <section class="panel-card settings-card">
+            <div class="card-head">
+              <span class="card-kicker">外观</span>
+              <h2>界面主题</h2>
+              <p>舞台保持深色以获得发光效果；主题作用于界面层与轨迹配色。</p>
+            </div>
+            <div class="theme-grid" id="themePresets" role="group" aria-label="界面主题预设"></div>
+            <div class="field">
+              <label for="accentColor">自定义强调色 <output id="accentOut">跟随预设</output></label>
+              <div class="color-row">
+                <input type="color" id="accentColor" value="#4FD8C0" aria-label="自定义强调色">
+                <button class="link-btn" id="btnResetAccent" type="button">恢复预设色</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-card settings-card">
+            <div class="card-head">
+              <span class="card-kicker">舞台</span>
+              <h2>可视化与显示</h2>
+              <p>选择音乐到画面的映射方式，并决定舞台上显示哪些信息。</p>
+            </div>
+            <div class="field">
+              <label>可视化模式</label>
+              <div class="viz-modes" role="radiogroup" aria-label="可视化模式">
+                <label><input type="radio" name="visualMode" value="trails" checked><span>四频段轨迹</span></label>
+                <label><input type="radio" name="visualMode" value="hop"><span>浮空柱跳跃</span></label>
+                <label><input type="radio" name="visualMode" value="piano"><span>虚拟钢琴</span></label>
+              </div>
+            </div>
+            <div class="field viz-only-piano">
+              <label for="pianoZoom">钢琴视野远近 <output id="pianoZoomOut">特写</output></label>
+              <input type="range" id="pianoZoom" min="0" max="1" step="0.01" value="0" aria-label="钢琴视野远近">
+              <p class="field-hint">拉到底即完整 88 键，琴身随视野拉远渐显，此时机位停在键盘正中、不再左右跟随。</p>
+            </div>
+            <div class="setting-group">
+              <h3>舞台叠加内容</h3>
+              <div class="option-list">
+                <label><input type="checkbox" id="optInspector" checked><span>引擎状态栏</span></label>
+                <label><input type="checkbox" id="optNow" checked><span>歌曲信息与封面</span></label>
+                <label><input type="checkbox" id="optLegend" checked><span>模式图例</span></label>
+                <label><input type="checkbox" id="optLyrics" checked><span>歌词</span></label>
+                <label><input type="checkbox" id="optPalette" checked><span>主题色同步到可视化轨迹</span></label>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-card settings-card">
+            <div class="card-head">
+              <span class="card-kicker">歌词</span>
+              <h2>歌词同步</h2>
+              <p>校准歌词时间与字号，当前行会在舞台中央自动跟随。</p>
+            </div>
+            <div class="field">
+              <label for="lyricOffset">歌词时间偏移 <output id="lyricOffsetOut">0.0 s</output></label>
+              <input type="range" id="lyricOffset" min="-2" max="2" step="0.1" value="0" aria-label="歌词时间偏移">
+            </div>
+            <div class="field">
+              <label for="lyricScale">歌词字号 <output id="lyricScaleOut">100%</output></label>
+              <input type="range" id="lyricScale" min="0.8" max="2" step="0.05" value="1" aria-label="歌词字号">
+            </div>
+          </section>
+
+          <section class="panel-card settings-card">
+            <div class="card-head">
+              <span class="card-kicker">沉浸</span>
+              <h2>全屏与窗口</h2>
+              <p>这些选项只影响全屏指针或桌面窗口的关闭行为。</p>
+            </div>
+            <div class="option-list">
+              <label><input type="checkbox" id="optCursor"><span>全屏使用自绘指针</span></label>
+              <label><input type="checkbox" id="optCloseToTray"><span>关闭窗口时最小化到系统托盘</span></label>
+            </div>
+            <p class="field-hint">开启托盘后，点关闭不会退出，音乐会在后台继续播放；退出请用托盘图标右键「退出」。仅在桌面版生效。</p>
+          </section>
+
+          <section class="panel-card settings-card">
+            <div class="card-head">
+              <span class="card-kicker">效率</span>
+              <h2>快捷键</h2>
+              <p>输入控件获得焦点时，播放器快捷键会自动让位。</p>
+            </div>
+            <div class="shortcut-grid">
+              <span><kbd>空格</kbd> 播放 / 暂停</span><span><kbd>← →</kbd> 快退 / 快进 5 秒</span>
+              <span><kbd>↑ ↓</kbd> 音量</span><span><kbd>F</kbd> 全屏</span>
+              <span><kbd>S</kbd> 随机</span><span><kbd>L</kbd> 循环</span>
+              <span><kbd>V</kbd> 切换可视化</span><span><kbd>M</kbd> 静音</span>
+            </div>
+          </section>
+
+          <section class="panel-card settings-card settings-reset">
+            <div class="card-head">
+              <span class="card-kicker">维护</span>
+              <h2>恢复默认</h2>
+              <p>恢复主题、强调色、显示内容、歌词与窗口偏好。本地曲库不会被清空。</p>
+            </div>
+            <button class="btn" id="btnResetSettings" type="button">恢复默认设置</button>
+          </section>
+        </div>
+      </section>
+
+      <section class="page page-about page-scroll" data-view-panel="about" aria-labelledby="aboutName" hidden>
+        <div class="about-layout">
+          <section class="panel-card about-hero">
+            <img class="about-icon" id="aboutIcon" alt="声形 SONIVUE 软件图标" width="72" height="72">
+            <div>
+              <span class="card-kicker">本地可视化音乐播放器</span>
+              <h2 id="aboutName">声形 SONIVUE</h2>
+              <p class="about-sub">Sonivue Player</p>
+            </div>
+            <p class="about-meta">
+              <span>版本 <strong id="aboutVersion">—</strong></span>
+              <button class="link-btn" id="btnCopyVersion" type="button">复制</button>
+              <span class="about-dot" aria-hidden="true">·</span>
+              <span id="aboutLicense">Apache-2.0</span>
+            </p>
+            <p class="about-intro">扫描本机音乐文件夹，解析标签与封面，把音频特征实时驱动成 GLSL 轨迹可视化。所有数据留在本机，不上传任何内容。</p>
+          </section>
+
+          <section class="panel-card about-release">
+            <div class="card-head">
+              <span class="card-kicker">发行</span>
+              <h2>版本与更新</h2>
+              <p>查看源码仓库，或通过 GitHub Release 检查是否有新版本。</p>
+            </div>
+            <div class="about-actions">
+              <button class="btn primary" id="btnRepo" type="button">GitHub 仓库</button>
+              <button class="btn" id="btnCheckUpdate" type="button">检查更新</button>
+            </div>
+            <div class="about-update" id="aboutUpdate" role="status" hidden></div>
+          </section>
+
+          <details class="panel-card about-credits">
+            <summary><span><span class="card-kicker">开源</span><strong>第三方致谢</strong></span><svg aria-hidden="true"><use href="#ph-caret-right"/></svg></summary>
+            <ul>
+              <li><strong>Three.js</strong><span>MIT</span></li>
+              <li><strong>Phosphor Icons</strong><span>MIT</span></li>
+              <li><strong>Tauri</strong><span>Apache-2.0 / MIT</span></li>
+              <li><strong>Microsoft Edge WebView2</strong><span>随 Windows 分发</span></li>
+              <li><strong>Vite / TypeScript</strong><span>MIT / Apache-2.0</span></li>
+            </ul>
+          </details>
+        </div>
+      </section>
+    </main>
 
   <footer class="dock" id="dock">
     <div class="dock-main">
@@ -287,116 +470,8 @@
       <span class="shortcuts">空格 播放/暂停 · ←→ 跳转 · ↑↓ 音量 · F 全屏 · S 随机 · L 循环</span>
     </div>
   </footer>
+  </div>
 </div>
-
-<!-- 设置抽屉 -->
-<div class="settings-backdrop" id="settingsBackdrop" hidden></div>
-<aside class="settings" id="settings" aria-label="主题与显示设置" hidden>
-  <div class="settings-head">
-    <h2>主题与显示</h2>
-    <button class="icon-btn small" id="btnCloseSettings" type="button" aria-label="关闭设置">
-      <svg aria-hidden="true"><use href="#ph-x"/></svg>
-    </button>
-  </div>
-  <div class="settings-body">
-    <section class="sect">
-      <h3>界面主题</h3>
-      <p class="sect-note">可视化舞台保持深色以获得发光效果；主题只作用于界面层与轨迹配色。</p>
-      <div class="theme-grid" id="themePresets" role="group" aria-label="界面主题预设"></div>
-      <div class="field">
-        <label for="accentColor">自定义强调色 <output id="accentOut">跟随预设</output></label>
-        <div class="color-row">
-          <input type="color" id="accentColor" value="#4FD8C0" aria-label="自定义强调色">
-          <button class="link-btn" id="btnResetAccent" type="button">恢复预设色</button>
-        </div>
-      </div>
-    </section>
-    <section class="sect">
-      <h3>显示内容</h3>
-      <div class="field">
-        <label>可视化模式</label>
-        <div class="viz-modes" role="radiogroup" aria-label="可视化模式">
-          <label><input type="radio" name="visualMode" value="trails" checked><span>四频段轨迹</span></label>
-          <label><input type="radio" name="visualMode" value="hop"><span>浮空柱跳跃</span></label>
-          <label><input type="radio" name="visualMode" value="piano"><span>虚拟钢琴</span></label>
-        </div>
-      </div>
-      <div class="field viz-only-piano">
-        <label for="pianoZoom">钢琴视野远近 <output id="pianoZoomOut">特写</output></label>
-        <input type="range" id="pianoZoom" min="0" max="1" step="0.01" value="0" aria-label="钢琴视野远近">
-        <p class="field-hint">拉到底即完整 88 键，琴身随视野拉远渐显，此时机位停在键盘正中、不再左右跟随</p>
-      </div>
-      <div class="option-list">
-        <label><input type="checkbox" id="optRail" checked><span>曲库侧栏</span></label>
-        <label><input type="checkbox" id="optInspector" checked><span>引擎状态栏</span></label>
-        <label><input type="checkbox" id="optNow" checked><span>歌曲信息与封面</span></label>
-        <label><input type="checkbox" id="optLegend" checked><span>四频段图例</span></label>
-        <label><input type="checkbox" id="optLyrics" checked><span>歌词</span></label>
-        <label><input type="checkbox" id="optPalette" checked><span>主题色同步到可视化轨迹</span></label>
-        <label><input type="checkbox" id="optCursor"><span>全屏使用自绘指针</span></label>
-      </div>
-      <div class="field">
-        <label for="lyricOffset">歌词时间偏移 <output id="lyricOffsetOut">0.0 s</output></label>
-        <input type="range" id="lyricOffset" min="-2" max="2" step="0.1" value="0" aria-label="歌词时间偏移">
-      </div>
-      <div class="field">
-        <label for="lyricScale">歌词字号 <output id="lyricScaleOut">100%</output></label>
-        <input type="range" id="lyricScale" min="0.8" max="2" step="0.05" value="1" aria-label="歌词字号">
-      </div>
-    </section>
-    <section class="sect">
-      <h3>曲库与快捷键</h3>
-      <p class="sect-note">扫描结果保存在本机浏览器数据库；下次打开可点「恢复上次曲库」重新授权目录。</p>
-      <div class="shortcut-grid">
-        <span><kbd>空格</kbd> 播放 / 暂停</span><span><kbd>← →</kbd> 快退 / 快进 5 秒</span>
-        <span><kbd>↑ ↓</kbd> 音量</span><span><kbd>F</kbd> 全屏</span>
-        <span><kbd>S</kbd> 随机</span><span><kbd>L</kbd> 循环</span>
-        <span><kbd>V</kbd> 切换可视化</span><span><kbd>M</kbd> 静音</span>
-      </div>
-      <button class="btn" id="btnResetSettings" type="button">恢复默认设置</button>
-    </section>
-
-    <section class="sect">
-      <h3>窗口与托盘</h3>
-      <div class="option-list">
-        <label><input type="checkbox" id="optCloseToTray"><span>关闭窗口时最小化到系统托盘</span></label>
-      </div>
-      <p class="sect-note">开启后点关闭不会退出，音乐在后台继续播放；退出请用托盘图标右键「退出」。仅在桌面版生效。</p>
-    </section>
-  </div>
-</aside>
-
-<div class="about-backdrop" id="aboutBackdrop" hidden></div>
-<section class="about" id="about" role="dialog" aria-modal="true" aria-labelledby="aboutName" hidden>
-  <button class="icon-btn small about-close" id="btnCloseAbout" type="button" aria-label="关闭关于">
-    <svg aria-hidden="true"><use href="#ph-x"/></svg>
-  </button>
-  <img class="about-icon" id="aboutIcon" alt="声形 SONIVUE 软件图标" width="72" height="72">
-  <h2 id="aboutName">声形 SONIVUE</h2>
-  <p class="about-sub">Sonivue Player</p>
-  <p class="about-meta">
-    <span>版本 <strong id="aboutVersion">—</strong></span>
-    <button class="link-btn" id="btnCopyVersion" type="button">复制</button>
-    <span class="about-dot" aria-hidden="true">·</span>
-    <span id="aboutLicense">Apache-2.0</span>
-  </p>
-  <p class="about-intro">扫描本机音乐文件夹，解析标签与封面，把音频特征实时驱动成 GLSL 轨迹可视化。所有数据留在本机，不上传任何内容。</p>
-  <div class="about-actions">
-    <button class="btn primary" id="btnRepo" type="button">GitHub 仓库</button>
-    <button class="btn" id="btnCheckUpdate" type="button">检查更新</button>
-  </div>
-  <div class="about-update" id="aboutUpdate" role="status" hidden></div>
-  <details class="about-credits">
-    <summary>第三方致谢</summary>
-    <ul>
-      <li><strong>Three.js</strong> — MIT</li>
-      <li><strong>Phosphor Icons</strong> — MIT</li>
-      <li><strong>Tauri</strong> — Apache-2.0 / MIT</li>
-      <li><strong>Microsoft Edge WebView2</strong> — 随 Windows 分发</li>
-      <li><strong>Vite / TypeScript</strong> — MIT / Apache-2.0</li>
-    </ul>
-  </details>
-</section>
 
 <div class="drop" id="drop" aria-hidden="true">
   <div>

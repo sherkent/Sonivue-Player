@@ -1,6 +1,6 @@
 [package]
 name = "sonivue-player"
-version = "0.8.0"
+version = "1.0.1"
 description = "Sonivue Player 可视化音乐播放器"
 edition = "2021"
 rust-version = "1.77.2"

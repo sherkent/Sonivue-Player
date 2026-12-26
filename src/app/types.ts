@@ -45,7 +45,6 @@ export type SortKey = 'default' | 'title' | 'artist' | 'duration';
 export type RepeatMode = 'all' | 'one' | 'off';
 
 export interface AppOptions {
-  rail: boolean;
   inspector: boolean;
   now: boolean;
   legend: boolean;
@@ -67,7 +66,7 @@ export interface AppOptions {
 }
 
 export const DEFAULT_OPTIONS: AppOptions = {
-  rail: true, inspector: true, now: true, legend: true, lyrics: true, palette: true, cursor: false,
+  inspector: true, now: true, legend: true, lyrics: true, palette: true, cursor: false,
   closeToTray: false,
   visualMode: 'trails',
   lyricOffset: 0, lyricScale: 1,
