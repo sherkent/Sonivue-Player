@@ -174,32 +174,12 @@ flowchart LR
 我们感谢所有为这个项目做出贡献的人！
 
 <a href="https://github.com/sherkent/Sonivue-Player/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=sherkent/Sonivue-Player" />
+  <img src="https://contrib.rocks/image?repo=sherkent/Sonivue-Player" alt="Contributors" />
 </a>
 
 <p align="center">
-  <sub>GitHub</sub>
+  <sub>Powered by <a href="https://github.com/contrib-rocks/contrib.rocks">Made possible by our contributors ❤️</a></sub>
 </p>
-
----
-
-## 致谢（Acknowledgments）
-
-感谢以下用户为项目提供建议、反馈和支持：
-
-<table>
-  <tr>
-    <td align="center">
-      <a href="https://github.com/Night-Snow">
-        <img src="https://github.com/Night-Snow.png" width="80" alt="Night-Snow"/>
-        <br />
-        <sub><b>Night-Snow</b></sub>
-      </a>
-      <br />
-      💡 Ideas & Suggestions
-    </td>
-  </tr>
-</table>
 
 ---
 
