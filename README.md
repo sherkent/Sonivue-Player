@@ -178,7 +178,7 @@ flowchart LR
 </a>
 
 <p align="center">
-  <sub>Powered by <a href="https://github.com/contrib-rocks/contrib.rocks">Made possible by our contributors ❤️</a></sub>
+  <sub>Made possible by our contributors ❤️</sub>
 </p>
 
 ---
