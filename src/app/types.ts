@@ -55,7 +55,7 @@ export interface AppOptions {
   inspector: boolean;
   now: boolean;
   legend: boolean;
-  /** 可视化模式：trails = 四频段轨迹（默认），piano = 虚拟钢琴 */
+  /** 可视化模式：spectrum = 频谱律动（默认），trails = 四频段轨迹，piano = 虚拟钢琴 */
   visualMode: VisualModeId;
   /** 歌词层（屏幕空间 DOM，不参与 WebGL 管线） */
   lyrics: boolean;

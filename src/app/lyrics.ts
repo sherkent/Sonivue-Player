@@ -25,6 +25,8 @@ export interface LyricLine {
   trans: string;
   /** 逐字时间；为空表示该行只有行级时间，按整行高亮 */
   words: LyricWord[];
+  /** 行结束时间（LRC 末尾空时间戳）；没有则为 undefined，由界面层用下一行/兜底值推算 */
+  end?: number;
 }
 
 export interface LyricTimeline {
@@ -59,14 +61,16 @@ function parseTimedLine(line: string): LyricLine[] {
     }
 
     const words: LyricWord[] = [];
+    let endTime: number | null = null;
     ANGLE_TAG.lastIndex = 0;
     let a = ANGLE_TAG.exec(line);
     while (a) {
       const from = ANGLE_TAG.lastIndex;
       const next = line.indexOf('<', from);
       const seg = line.slice(from, next < 0 ? line.length : next);
-      // 有正文才算词块；没有正文的 <ts> 是行尾结束标记，不参与高亮
+      // 有正文才算词块；没有正文的 <ts> 是行尾结束标记，记录为行结束时间，供扫光算最后一个词的时长
       if (seg.trim()) words.push({ time: stampOf(a), text: seg });
+      else endTime = stampOf(a);
       if (next < 0) break;
       ANGLE_TAG.lastIndex = next;
       a = ANGLE_TAG.exec(line);
@@ -81,6 +85,7 @@ function parseTimedLine(line: string): LyricLine[] {
       text,
       trans: '',
       words: words.map((w) => ({ time: t + (w.time - base), text: w.text })),
+      end: endTime !== null && endTime > base ? t + (endTime - base) : undefined,
     }));
   }
 
@@ -103,13 +108,21 @@ function parseTimedLine(line: string): LyricLine[] {
     return tags.map((t) => ({ time: t.time, text: content, trans: '', words: [] }));
   }
 
-  // 标签之间夹着正文 → 内联逐字；末尾空段天然不产生词块
+  // 标签之间夹着正文 → 内联逐字；末尾空段天然不产生词块，其标签时间即行结束时间
   const words: LyricWord[] = [];
   tags.forEach((t, i) => {
     if (gaps[i].trim()) words.push({ time: t.time, text: gaps[i] });
   });
   if (!words.length) return [];
-  return [{ time: tags[0].time, text: words.map((w) => w.text).join(''), trans: '', words }];
+  const lastTag = tags[tags.length - 1];
+  const endTime = tags.length > 1 && gaps[gaps.length - 1].trim() === '' ? lastTag.time : null;
+  return [{
+    time: tags[0].time,
+    text: words.map((w) => w.text).join(''),
+    trans: '',
+    words,
+    end: endTime !== null && endTime > tags[0].time ? endTime : undefined,
+  }];
 }
 
 /**
@@ -153,7 +166,7 @@ export function parseLrc(raw: string): LyricTimeline | null {
       prev.trans = l.text;
       continue;
     }
-    lines.push({ time: t, text: l.text, trans: '', words });
+    lines.push({ time: t, text: l.text, trans: '', words, end: l.end !== undefined ? Math.max(0, l.end + shift) : undefined });
   }
 
   const times = new Float64Array(lines.length);

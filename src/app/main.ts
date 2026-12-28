@@ -296,8 +296,8 @@ let lyric: LyricTimeline | null = null;
 let lyricEls: HTMLParagraphElement[] = [];
 /** 与 lyricEls 一一对应：该行的逐字 span（行级歌词为空数组） */
 let lyricWordEls: HTMLElement[][] = [];
-/** 当前行已经唱到第几个字：只增删变化的 span，帧循环里不碰全量 DOM */
-let lyricSung = 0;
+/** 当前行各词块的扫光进度缓存（-1 表示本行尚未写入），帧循环里只写变化的 span */
+let lyricWordP: number[] = [];
 let lyricActive = -1;
 /** 切歌代次：异步读完歌词必须核对，避免 A 歌的词挂到 B 歌上 */
 let lyricToken = 0;
@@ -318,7 +318,7 @@ async function setLyricTrack(t: Track | null): Promise<void> {
 function clearLyric(): void {
   lyric = null;
   lyricActive = -1;
-  lyricSung = 0;
+  lyricWordP = [];
   lyricEls = [];
   lyricWordEls = [];
   const track = $('lyricTrack');
@@ -342,11 +342,18 @@ function renderLyricLines(tl: LyricTimeline): void {
     p.className = 'lyric-line';
     const spans: HTMLElement[] = [];
     if (line.words.length) {
-      // 逐字行：每个词块一个 span，靠 .is-sung 逐个点亮
+      // 逐字行：底字是原来的半透明文字，内嵌一层白色覆盖字，用 --p 控制覆盖层的左侧裁切宽度，
+      // 这样亮起部分仍是纯色文字 + text-shadow，不会因 background-clip:text 变虚
       for (const w of line.words) {
         const s = document.createElement('span');
         s.className = 'w';
-        s.textContent = w.text;
+        s.style.setProperty('--p', '0');
+        s.appendChild(document.createTextNode(w.text));
+        const lit = document.createElement('span');
+        lit.className = 'w-lit';
+        lit.setAttribute('aria-hidden', 'true');
+        lit.textContent = w.text;
+        s.appendChild(lit);
         p.appendChild(s);
         spans.push(s);
       }
@@ -364,7 +371,7 @@ function renderLyricLines(tl: LyricTimeline): void {
   host.append(...lyricEls);
   $('lyric').hidden = false;
   lyricActive = -1;
-  lyricSung = 0;
+  lyricWordP = [];
   applyLyric(lyricTime());
 }
 
@@ -377,7 +384,7 @@ function centerLyricLine(): void {
   track.style.transform = 'translate3d(0,' + (half - cur.offsetTop - cur.offsetHeight / 2).toFixed(1) + 'px,0)';
 }
 
-/** 每帧调用：用记忆索引查行号，行号没变就只推进逐字高亮 */
+/** 每帧调用：用记忆索引查行号，行号没变就只推进当前行的逐字扫光 */
 function applyLyric(t: number): void {
   if (!lyric) return;
   const idx = lyricIndexAt(lyric, t, lyricActive);
@@ -387,31 +394,48 @@ function applyLyric(t: number): void {
     lyricActive = idx;
     const cur = lyricEls[idx];
     if (cur) cur.classList.add('is-active');
-    lyricSung = 0;
-    // 重新进入某行（含向前拖动）时清掉上一遍的逐字状态，交给 advanceWords 重算
-    const spans = lyricWordEls[idx];
-    if (spans) for (const s of spans) s.classList.remove('is-sung');
+    // 重新进入某行（含向前拖动）时清空进度缓存，让下一帧全量重算本行扫光
+    lyricWordP = [];
     centerLyricLine();
   }
-  advanceWords(t);
+  updateLyricSweep(t);
 }
 
-/** 逐字推进：只在跨越某个词块的时间点时改 DOM，正常播放每帧只是一次比较 */
-function advanceWords(t: number): void {
-  const words = lyricActive >= 0 ? lyric!.lines[lyricActive]?.words : undefined;
+/**
+ * 逐字扫光：按词块起止时间算进度 p∈[0,1]，只把变化的 p 写进对应 span 的 --p。
+ * 正常播放每帧只更新正在唱的那一个词块；行切换/seek 时一帧内补齐整行。
+ */
+function updateLyricSweep(t: number): void {
+  if (!lyric || lyricActive < 0) return;
+  const line = lyric.lines[lyricActive];
+  const words = line?.words;
   if (!words || !words.length) return;
   const spans = lyricWordEls[lyricActive];
-  if (!spans) return;
-  let n = lyricSung;
-  while (n > 0 && words[n - 1].time > t) {
-    n--;
-    spans[n].classList.remove('is-sung');
+  if (!spans || spans.length !== words.length) return;
+  if (lyricWordP.length !== words.length) lyricWordP = new Array(words.length).fill(-1);
+
+  // 最后一个词的结束时间：优先行尾时间戳；否则用下一行开始时间（间隔过长视为拖音结束，兜底 0.6s）
+  const lastStart = words[words.length - 1].time;
+  let lineEnd = line.end;
+  if (lineEnd === undefined || lineEnd <= lastStart) {
+    const nextLine = lyric.lines[lyricActive + 1]?.time;
+    lineEnd = nextLine !== undefined && nextLine > lastStart && nextLine - lastStart <= 3
+      ? nextLine
+      : lastStart + 0.6;
   }
-  while (n < words.length && words[n].time <= t) {
-    spans[n].classList.add('is-sung');
-    n++;
+
+  for (let i = 0; i < words.length; i++) {
+    const start = words[i].time;
+    const end = i + 1 < words.length ? words[i + 1].time : lineEnd;
+    const span = Math.max(0.05, end - start);
+    let p = (t - start) / span;
+    if (p < 0) p = 0; else if (p > 1) p = 1;
+    // 量化到千分之一，避免浮点尾数让同一进度反复写样式
+    const q = Math.round(p * 1000) / 1000;
+    if (q === lyricWordP[i]) continue;
+    lyricWordP[i] = q;
+    spans[i].style.setProperty('--p', String(q));
   }
-  lyricSung = n;
 }
 
 window.addEventListener('resize', () => {
@@ -446,6 +470,7 @@ function renderTransport(): void {
   const rp = $('repeat');
   rp.setAttribute('aria-label', '循环模式：' + ({ all: '列表循环', one: '单曲循环', off: '不循环' })[player.repeat]);
   rp.dataset.mode = player.repeat;
+  setIcon('repeatIcon', player.repeat === 'one' ? 'ph-repeat-once' : 'ph-repeat');
   rp.style.color = player.repeat === 'off' ? 'var(--muted)' : 'var(--accent)';
   rp.title = '循环模式 (L)：' + ({ all: '列表循环', one: '单曲循环', off: '不循环' })[player.repeat];
 
