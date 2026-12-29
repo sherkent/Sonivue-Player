@@ -6,7 +6,7 @@
 
 把本地音乐文件夹变成一座会随旋律折转前进的舞台：四条轨迹各自倾听一个频段的鼓点，速度跟随全曲强弱起伏。
 
-![Version](https://img.shields.io/badge/version-2.1.0-4FD8C0?style=flat-square)
+![Version](https://img.shields.io/badge/version-3.2.0-4FD8C0?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows-67A8F5?style=flat-square)
 ![Tauri](https://img.shields.io/badge/Tauri-2.9.5-24C8DB?style=flat-square)
 ![Three.js](https://img.shields.io/badge/Three.js-0.170.0-black?style=flat-square)
@@ -79,7 +79,7 @@ npm run tauri build
 
 ```text
 src-tauri/target/release/sonivue-player.exe                            # 可直接运行的程序
-src-tauri/target/release/bundle/nsis/Sonivue Player_2.1.0_x64-setup.exe  # NSIS 安装包
+src-tauri/target/release/bundle/nsis/Sonivue Player_3.2.0_x64-setup.exe  # NSIS 安装包
 ```
 
 ### 调试入口
@@ -94,7 +94,7 @@ src-tauri/target/release/bundle/nsis/Sonivue Player_2.1.0_x64-setup.exe  # NSIS 
 1. 打开应用后点击 **「扫描文件夹」** 选择本地音乐目录，或点击 **「选择文件」**、直接把音频 / 文件夹拖进窗口。
 2. 首次导入会自动载入第一首（不自动播放），点击列表曲目或按空格开始播放。
 3. 未缓存的曲目首次播放前会做整曲离线特征分析，期间播放按钮暂时禁用，**分析完成后自动开始播放**。
-4. 顶栏齿轮可切换主题与强调色、选择可视化模式、开关七项显示内容（曲库侧栏、引擎状态栏、歌曲信息与封面、四频段图例、歌词、主题色同步、自绘指针），并调整歌词时间偏移与字号；点全屏按钮或按 `F` 进入舞台。
+4. 顶栏齿轮可切换主题与强调色、选择可视化模式、开关显示内容并调整歌词；点击底部播放条最左的歌曲封面会从下方拉起**舞台**（覆盖左栏，其余为正常播放页布局：舞台画面、右栏“声音与画面”与完整播放条）；舞台左上角按钮或 `Esc` 收起，顶栏全屏按钮或 `F` 进一步进入系统全屏沉浸。启动时若恢复了上次歌单，默认停在歌单页。
 5. 设置页的「全屏与窗口」可开启 **「关闭窗口时最小化到系统托盘」**：开启后点关闭不会退出，音乐与系统媒体控制继续可用，退出请用托盘图标右键「退出」，左键单击托盘图标可唤回窗口。应用为单实例，重复启动只会唤起已有窗口。
 
 | 按键 | 功能 |
@@ -107,7 +107,7 @@ src-tauri/target/release/bundle/nsis/Sonivue Player_2.1.0_x64-setup.exe  # NSIS 
 | `S` | 开启 / 关闭随机播放 |
 | `L` | 切换循环模式（列表循环 → 单曲循环 → 不循环） |
 | `M` / `K` | 静音切换 |
-| `Esc` | 在设置/关于页返回舞台；沉浸态不退出全屏 |
+| `Esc` | 收起窗口内的舞台；在设置/关于页返回歌单；沉浸全屏态不退出 |
 
 > 焦点位于输入框、搜索框或下拉框时，除 `Esc` 外的快捷键不会触发。
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-view="player">
+<html lang="zh-CN" data-view="library" data-stage="closed">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -73,11 +73,7 @@
 </svg>
 
 
-<canvas id="gl" aria-label="随音乐变化的播放画面"></canvas>
-
 <div class="app" id="app">
-  <!-- 封面环境光层：整窗固定定位，位于所有面板之下，不受舞台容器裁切 -->
-  <div class="stage-ambient" id="stageAmbient" aria-hidden="true"></div>
   <aside class="sidebar" aria-label="应用导航">
     <div class="brand">
       <svg class="brand-mark" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -89,11 +85,7 @@
       </div>
     </div>
     <nav class="nav" aria-label="主导航">
-      <span class="nav-label">播放</span>
-      <a class="nav-item" href="#player" data-view-link="player" aria-label="舞台：歌曲与画面" title="舞台">
-        <span class="nav-icon"><svg aria-hidden="true"><use href="#ph-play"/></svg></span>
-        <span class="nav-copy"><strong>舞台</strong><small>歌曲与画面</small></span>
-      </a>
+      <span class="nav-label">本地音乐</span>
       <a class="nav-item" href="#library" data-view-link="library" aria-label="歌单：本地音乐" title="歌单">
         <span class="nav-icon"><svg aria-hidden="true"><use href="#ph-music-note"/></svg></span>
         <span class="nav-copy"><strong>歌单</strong><small>本地音乐</small></span>
@@ -109,23 +101,14 @@
         <span class="nav-copy"><strong>关于</strong><small>版本与更新</small></span>
       </a>
     </nav>
-    <a class="sidebar-now" id="sidebarNow" href="#player" aria-label="查看正在播放的歌曲" title="正在播放">
-      <span class="sidebar-now-cover" aria-hidden="true"><img id="sideNowCover" alt="" hidden><svg id="sideNowIcon"><use href="#ph-music-note"/></svg></span>
-      <span class="sidebar-now-copy">
-        <small>当前曲目</small>
-        <strong id="sideNowTitle">尚未播放</strong>
-        <span id="sideNowArtist">从歌单选择音乐</span>
-      </span>
-    </a>
-    <div class="sidebar-foot"><span class="local-dot" aria-hidden="true"></span>本地播放 · 歌曲不会上传</div>
   </aside>
 
   <div class="shell-main">
-    <header class="topbar">
+    <header class="topbar" id="topbar">
       <div class="view-heading">
-        <span class="eyebrow" id="viewKicker">正在播放</span>
-        <h1 id="viewTitle">舞台</h1>
-        <p id="viewDescription" hidden></p>
+        <span class="eyebrow" id="viewKicker">本地音乐</span>
+        <h1 id="viewTitle">歌单</h1>
+        <p id="viewDescription">整理、搜索并播放你的本地音乐</p>
       </div>
       <div class="topbar-tools">
         <div class="chips">
@@ -139,7 +122,7 @@
     </header>
 
     <main class="view-host" id="viewHost">
-      <section class="page page-player" data-view-panel="player" aria-labelledby="viewTitle">
+      <section class="page page-player" id="stagePage" aria-label="舞台" hidden>
         <div class="workspace">
     <main class="stage-area" aria-label="播放画面与歌曲信息">
       <div class="center-hint" id="hint">
@@ -323,6 +306,25 @@
               <input type="range" id="pianoZoom" min="0" max="1" step="0.01" value="0" aria-label="钢琴画面远近">
               <p class="field-hint">拉近时聚焦正在演奏的区域，拉远后可以看到整架钢琴。</p>
             </div>
+            <div class="field">
+              <label for="stageFps">舞台帧率上限</label>
+              <select id="stageFps" aria-label="舞台帧率上限">
+                <option value="60" selected>60 fps（默认）</option>
+                <option value="120">120 fps</option>
+                <option value="0">跟随屏幕</option>
+              </select>
+              <p class="field-hint">限制舞台画面每秒绘制的帧数，60 fps 已足够顺滑；切到其它窗口时会降到 60 fps。</p>
+            </div>
+            <div class="field">
+              <label for="quality">画质</label>
+              <select id="quality" aria-label="画质">
+                <option value="auto" selected>自动（默认）</option>
+                <option value="high">高</option>
+                <option value="medium">中</option>
+                <option value="low">低</option>
+              </select>
+              <p class="field-hint">手动选择会把该档设为上限并从该档开始；画面卡顿时仍会自动降档，恢复后最多升回上限。</p>
+            </div>
             <div class="setting-group">
               <h3>播放页显示内容</h3>
               <div class="option-list">
@@ -447,10 +449,10 @@
 
   <footer class="dock" id="dock">
     <div class="dock-track">
-      <div class="dock-cover" id="dockCoverBox" aria-hidden="true">
+      <button class="dock-cover" id="dockCoverBox" type="button" aria-label="打开舞台" aria-haspopup="dialog" aria-expanded="false" title="打开舞台">
         <img id="dockCover" alt="" hidden>
-        <span class="dock-cover-fallback" id="dockCoverFallback"><svg><use href="#ph-music-note"/></svg></span>
-      </div>
+        <span class="dock-cover-fallback" id="dockCoverFallback"><svg aria-hidden="true"><use href="#ph-music-note"/></svg></span>
+      </button>
       <div class="dock-copy">
         <strong id="dockTitle">尚未播放</strong>
         <span id="dockArtist">从歌单选择音乐</span>
@@ -496,6 +498,12 @@
   </footer>
 </div>
 
+<!-- 舞台浮层：从下方拉起，盖住左栏；顶栏与播放条在打开时移入 #stageApp -->
+<div class="stage-sheet" id="stageSheet" aria-hidden="true">
+  <div class="stage-ambient" id="stageAmbient" aria-hidden="true"></div>
+  <canvas id="gl" aria-label="随音乐变化的播放画面"></canvas>
+  <div class="stage-app" id="stageApp"></div>
+</div>
 
 <div class="drop" id="drop" aria-hidden="true">
   <div>

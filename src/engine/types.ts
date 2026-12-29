@@ -115,13 +115,23 @@ export interface ShaderPalette {
 /** 自适应画质档位：帧时间超标就降一档，恢复就升一档 */
 export interface QualityLevel {
   name: string;
-  dpr: number;
+  /** 相对 CSS 像素的最大倍率（再乘屏幕 DPR，最终总倍率上限 2） */
+  maxDpr: number;
+  /** 内部渲染像素预算（像素数）；超过时按面积缩，高画质不缩到原生物理 DPR 以下 */
+  pixelBudget: number;
+  /** 高画质保底：有效 DPR 不低于屏幕原生物理 DPR，避免高分屏变糊 */
+  nativeFloor: boolean;
   rtScale: number;
   particleScale: number;
 }
 
 export const QUALITY_LEVELS: QualityLevel[] = [
-  { name: '低', dpr: 0.75, rtScale: 0.6, particleScale: 0.35 },
-  { name: '中', dpr: 1.0, rtScale: 0.8, particleScale: 0.65 },
-  { name: '高', dpr: 1.5, rtScale: 1.0, particleScale: 1.0 },
+  { name: '低', maxDpr: 1.0, pixelBudget: 0.8e6, nativeFloor: false, rtScale: 0.6, particleScale: 0.35 },
+  { name: '中', maxDpr: 1.25, pixelBudget: 1.6e6, nativeFloor: false, rtScale: 0.8, particleScale: 0.65 },
+  { name: '高', maxDpr: 1.5, pixelBudget: 3.0e6, nativeFloor: true, rtScale: 1.0, particleScale: 1.0 },
 ];
+
+/** 有效像素比硬上限：高分屏也不再超过 2× CSS 像素 */
+export const MAX_EFFECTIVE_DPR = 2;
+/** 有效像素比下限：避免超大窗口把低画质压到完全糊掉 */
+export const MIN_EFFECTIVE_DPR = 0.35;

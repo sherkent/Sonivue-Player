@@ -50,6 +50,10 @@ export interface ScannedFile {
 export type SortKey = 'default' | 'title' | 'artist' | 'duration';
 export type RepeatMode = 'all' | 'one' | 'off';
 export type CursorStyle = 'arrow' | 'star' | 'glow';
+/** 舞台可见时的渲染帧率上限：0 = 跟随屏幕刷新率 */
+export type StageFps = 0 | 60 | 120;
+/** 画质策略：auto 全自动；high/medium/low 同时作为起始档与上限，卡顿仍可自动降档 */
+export type QualityPreference = 'auto' | 'high' | 'medium' | 'low';
 
 export interface AppOptions {
   inspector: boolean;
@@ -74,6 +78,10 @@ export interface AppOptions {
   cursorStyle: CursorStyle;
   /** 关闭窗口时隐藏到系统托盘（默认关闭，即关闭窗口直接退出） */
   closeToTray: boolean;
+  /** 舞台可见时每秒最多渲染多少帧；0 = 跟随屏幕刷新率 */
+  stageFps: StageFps;
+  /** 画质策略：手动档位作为上限与起始档，仍保留自动降档 */
+  quality: QualityPreference;
 }
 
 export const DEFAULT_OPTIONS: AppOptions = {
@@ -82,6 +90,8 @@ export const DEFAULT_OPTIONS: AppOptions = {
   visualMode: 'spectrum',
   lyricOffset: 0, lyricScale: 1,
   pianoZoom: 0,
+  stageFps: 60,
+  quality: 'auto',
 };
 
 /** 主题预设：界面变量由 CSS 的 [data-theme] 提供，这里只管可视化调色板与展示信息 */

@@ -3448,7 +3448,7 @@ dependencies = [
 
 [[package]]
 name = "sonivue-player"
-version = "2.1.0"
+version = "3.2.0"
 dependencies = [
  "serde",
  "serde_json",

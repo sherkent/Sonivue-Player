@@ -72,8 +72,7 @@ button,input,select{font:inherit}
 button{cursor:pointer}
 [hidden]{display:none!important}
 
-#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block;opacity:0;pointer-events:none;transition:opacity 200ms ease}
-:root[data-view="player"] #gl{opacity:1}
+#gl{position:absolute;inset:0;width:100%;height:100%;z-index:0;display:block;pointer-events:none;transition:opacity 200ms ease}
 /* 切换可视化时先瞬时压黑再淡入：两套场景不能同帧叠在一起，交叉混合交给后处理会脏 */
 #gl.viz-swap{opacity:0;transition:none}
 
@@ -117,22 +116,6 @@ button{cursor:pointer}
 .nav-copy small{display:none}
 .nav-count{min-width:24px;padding:1px 7px;border-radius:999px;background:var(--glass-2);color:var(--ink-2);font-size:11px;font-variant-numeric:tabular-nums;text-align:center}
 .nav-item[aria-current="page"] .nav-count{background:var(--accent);color:var(--accent-ink)}
-.sidebar-now{
-  margin-top:auto;display:flex;align-items:center;gap:10px;min-width:0;padding:9px;border:1px solid var(--glass-border);border-radius:12px;
-  background:var(--glass-1);color:var(--ink);text-decoration:none;transition:border-color 160ms ease,background 160ms ease;
-}
-.sidebar-now:hover{background:var(--glass-2);border-color:rgba(255,255,255,.16)}
-.sidebar-now-cover{width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:8px;overflow:hidden;background:var(--glass-2);color:var(--muted)}
-.sidebar-now-cover img{width:100%;height:100%;object-fit:cover;display:block}
-.sidebar-now.has-track .sidebar-now-cover{color:var(--accent)}
-.sidebar-now-cover svg{width:18px;height:18px}
-.sidebar-now-copy{display:flex;flex-direction:column;min-width:0;line-height:1.35}
-.sidebar-now-copy small{font-size:10px;color:var(--muted);letter-spacing:.08em}
-.sidebar-now-copy strong,.sidebar-now-copy span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sidebar-now-copy strong{font-size:12.5px;font-weight:600}
-.sidebar-now-copy span{font-size:11.5px;color:var(--ink-2)}
-.sidebar-foot{display:flex;align-items:center;gap:7px;padding:0 5px;font-size:11px;color:var(--muted);white-space:nowrap}
-.local-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);flex:none}
 
 /* ── 顶栏：透明细条，不抢内容 ── */
 .topbar{
@@ -147,6 +130,7 @@ button{cursor:pointer}
 .chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
 .chip{font-size:12px;color:var(--muted);border:1px solid var(--glass-border);border-radius:999px;padding:3px 10px;background:var(--glass-1)}
 .chip strong{color:var(--ink-2);font-weight:600}
+.chip em{font-style:normal;font-size:11px;opacity:.72;margin-left:2px}
 .chip[data-on="true"]{border-color:var(--accent);color:var(--accent)}
 
 .icon-btn{width:38px;height:38px;display:grid;place-items:center;flex:none;border:0;border-radius:var(--radius-btn);background:transparent;color:var(--ink-2);transition:background 150ms ease,color 150ms ease,transform 150ms ease}
@@ -238,13 +222,15 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .item-remove svg{width:14px;height:14px}
 
 /* ── 中栏舞台 ── */
-/* 舞台是浮层的定位容器：宽度可查询，超出的浮层一律裁掉，不能把中栏撑破 */
-.stage-area{position:relative;min-height:0;min-width:0;overflow:hidden;container:stage/inline-size;pointer-events:none}
+/* 舞台是浮层的定位容器：宽度可查询，超出的浮层一律裁掉，不能把中栏撑破。
+   用 clip + 56px 裁剪外扩（不支持时退回 hidden）：歌曲卡在左上 12px 处，阴影向下
+   延伸约 54px、向右约 40px，按盒边界裁会把卡片阴影切出硬边 */
+.stage-area{position:relative;min-height:0;min-width:0;overflow:hidden;overflow:clip;overflow-clip-margin:56px;container:stage/inline-size;pointer-events:none}
 .stage-area>*{pointer-events:auto}
 /* 封面环境层：整窗固定定位（不受舞台容器裁切），模糊封面 + 左下角柔光；
    面板（sidebar/dock/inspector）有玻璃背景，光从它们后面透出来，舞台不再有矩形边界。 */
 .stage-ambient{
-  position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;
+  position:absolute;inset:0;z-index:0;pointer-events:none;opacity:0;
   background-position:center;background-size:cover;background-repeat:no-repeat;
   filter:blur(54px) saturate(1.3);
   -webkit-mask-image:radial-gradient(90% 95% at 18% 86%,#000 0%,rgba(0,0,0,.45) 34%,transparent 72%);
@@ -257,8 +243,7 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:2px}
   transition:background 600ms ease;
 }
 .stage-ambient[data-on="true"]{opacity:.38}
-/* 环境光只在舞台页出现；其它页面整窗淡出 */
-:root:not([data-view="player"]) .stage-ambient{opacity:0}
+/* 环境光只存在于舞台浮层里，随浮层一起滑入滑出 */
 :root[data-fullscreen="true"][data-idle="true"] .stage-ambient{opacity:.24}
 .center-hint{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:1;width:min(560px,90%);text-align:center;color:var(--ink);text-shadow:0 2px 18px rgba(0,0,0,.7)}
 .center-hint h2{margin:0;font-size:clamp(34px,4.4vw,52px);font-weight:700;line-height:1.08;letter-spacing:-.03em}
@@ -269,27 +254,28 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .center-hint .btn:not(.primary):hover{background:var(--glass-2);border-color:rgba(255,255,255,.28)}
 
 .now-card{
-  position:absolute;left:18px;bottom:18px;z-index:2;width:min(500px,calc(100% - 36px));
-  display:flex;gap:18px;padding:16px;border-radius:18px;
+  position:absolute;left:12px;top:12px;z-index:2;width:min(360px,calc(100% - 24px));
+  display:flex;align-items:center;gap:12px;padding:10px;border-radius:14px;
   background:rgba(17,23,34,.55);border:1px solid var(--glass-border);backdrop-filter:blur(28px);
   box-shadow:var(--shadow);
 }
-.cover-box{width:164px;height:164px;flex:none;border-radius:14px;overflow:hidden;background:var(--bg-3);position:relative;box-shadow:0 18px 44px rgba(0,0,0,.5)}
+.cover-box{width:88px;height:88px;flex:none;border-radius:10px;overflow:hidden;background:var(--bg-3);position:relative;box-shadow:0 10px 26px rgba(0,0,0,.45)}
 .cover-box img{width:100%;height:100%;object-fit:cover;display:block}
 .cover-fallback{width:100%;height:100%;display:grid;place-items:center;color:var(--accent);background:linear-gradient(150deg,var(--bg-3),var(--bg-2))}
-.cover-fallback svg{width:44px;height:44px;opacity:.7}
+.cover-fallback svg{width:28px;height:28px;opacity:.7}
 .now-info{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center}
 .eyebrow{font-size:11px;color:var(--accent);letter-spacing:.12em;text-transform:uppercase;font-weight:600}
-.now-info h2{margin:5px 0 0;font-size:22px;font-weight:700;line-height:1.2;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.now-artist{margin:4px 0 0;font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.now-album{margin:1px 0 0;font-size:13px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.now-meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin:10px 0 0;font-size:12px;color:var(--muted)}
-.now-meta div{display:flex;gap:5px}
+.now-card .eyebrow{font-size:10px;letter-spacing:.1em}
+.now-info h2{margin:3px 0 0;font-size:16px;font-weight:700;line-height:1.25;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-artist{margin:2px 0 0;font-size:12.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-album{margin:1px 0 0;font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-meta{display:flex;flex-wrap:wrap;gap:2px 10px;margin:6px 0 0;font-size:11px;color:var(--muted)}
+.now-meta div{display:flex;gap:4px}
 .now-meta dt{color:var(--muted)}
 .now-meta dd{margin:0;color:var(--ink-2)}
 :root[data-now="off"] .now-card{display:none}
 
-/* 图例放在舞台右上，避开左下的歌曲信息卡 */
+/* 图例放在舞台右上，与左上的歌曲信息卡分列两侧 */
 .viz-legend{position:absolute;right:16px;top:14px;z-index:1;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:300px}
 .viz-legend .legend-chip{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);border:1px solid var(--glass-border);border-radius:999px;padding:4px 10px;background:rgba(17,23,34,.45);backdrop-filter:blur(12px)}
 .legend-dot{width:8px;height:8px;border-radius:50%;flex:none}
@@ -300,24 +286,11 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 :root[data-viz="piano"] .viz-only-trails{display:none}
 :root:not([data-viz="piano"]) .viz-legend-piano,
 :root:not([data-viz="piano"]) .viz-only-piano{display:none}
-/* 钢琴模式：音符从底部琴键升起，dock 会让出底部——收成浮层，
-   指针移到画面下缘时滑出精简控制条（传输/进度/音量），离开即没入 */
-:root[data-view="player"][data-viz="piano"] .dock{
-  position:fixed;left:8px;right:8px;bottom:8px;z-index:30;
-  transform:translateY(118%);opacity:0;pointer-events:none;
-  transition:transform 240ms cubic-bezier(.22,.61,.36,1),opacity 180ms ease;
-}
-:root[data-view="player"][data-viz="piano"][data-dock="peek"] .dock{transform:translateY(0);opacity:1;pointer-events:auto}
-/* 精简：次要操作（随机/循环）与曲目状态让位给画面 */
-:root[data-view="player"][data-viz="piano"] .dock-status,
-:root[data-view="player"][data-viz="piano"] .dock-eq,
-:root[data-view="player"][data-viz="piano"] #shuffle,
-:root[data-view="player"][data-viz="piano"] #repeat{display:none}
 /* 钢琴是沉浸演奏舞台：歌词上移，把中下部的光柱通道让出来 */
-:root[data-view="player"][data-viz="piano"] .lyric{top:20%}
+:root:not([data-stage="closed"])[data-viz="piano"] .lyric{top:20%}
 /* 钢琴是沉浸演奏舞台：两侧曲库/引擎栏一并收起（顶栏保留用于切回），与全屏同款的单列布局 */
-:root[data-view="player"][data-viz="piano"] .workspace{grid-template-columns:minmax(0,1fr)}
-:root[data-view="player"][data-viz="piano"] .inspector{display:none}
+:root:not([data-stage="closed"])[data-viz="piano"] .workspace{grid-template-columns:minmax(0,1fr)}
+:root:not([data-stage="closed"])[data-viz="piano"] .inspector{display:none}
 
 /* ── 歌词层 ──
    屏幕空间 DOM 浮层，不进 WebGL 管线；也刻意不用 backdrop-filter：
@@ -330,6 +303,9 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 }
 .lyric-window{
   position:relative;overflow:hidden;height:calc(var(--lyric-size) * 11.2);
+  /* 左右各扩 48px 作为辉光缓冲：负外边距抵消宽度，换行与居中仍按原内容宽度计算；
+     裁剪边落到文字外 48px，激活行 drop-shadow 叠加逐字辉光后仍不会被切出竖边 */
+  margin:0 -48px;padding:0 48px;
   -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 18%,#000 82%,transparent 100%);
   mask-image:linear-gradient(to bottom,transparent 0,#000 18%,#000 82%,transparent 100%);
 }
@@ -361,6 +337,11 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:2px}
   white-space:pre;
   color:rgba(233,237,242,.52);
 }
+.lyric-line .w-lit-glow{
+  position:absolute;left:0;top:0;width:100%;height:100%;
+  pointer-events:none;user-select:none;
+  filter:drop-shadow(0 0 14px var(--accent));
+}
 .lyric-line .w-lit{
   position:absolute;
   left:0;top:-.6em;
@@ -368,8 +349,10 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:2px}
   padding:.6em 0;
   white-space:pre;
   color:#FFFFFF;
-  text-shadow:0 0 14px var(--accent);
-  /* 亮起边界羽化：--p=0 全透明、--p=1 全实，中段在边界前后各 .2em 做柔和过渡 */
+  /* 黑色投影由下层 .w 底字承担；覆盖字自身不继承行级 text-shadow，否则会被扫光遮罩按词框裁出硬边 */
+  text-shadow:none;
+  /* 亮起边界羽化：--p=0 全透明、--p=1 全实，中段在边界前后各 .2em 做柔和过渡。
+     遮罩只作用在白字本身，辉光交给外层 .w-lit-glow 的 filter，避免阴影被词框遮罩切断 */
   -webkit-mask-image:linear-gradient(90deg,
     #000 calc(var(--p) * (100% + .4em) - .4em),
     transparent calc(var(--p) * (100% + .4em)));
@@ -381,7 +364,7 @@ ol.playlist{list-style:none;margin:0;padding:0;display:grid;gap:2px}
   pointer-events:none;
   user-select:none;
 }
-.lyric-line:not(.is-active) .w-lit{text-shadow:none}
+.lyric-line:not(.is-active) .w-lit-glow{filter:none}
 :root[data-lyric="off"] .lyric{display:none}
 
 /* ── 右栏参数 ── */
@@ -428,6 +411,46 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.15);background:v
 .toggles input::after,.option-list input::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--ink-2);transition:transform 150ms ease,background 150ms ease}
 .toggles input:checked,.option-list input:checked{background:var(--accent)}
 .toggles input:checked::after,.option-list input:checked::after{transform:translateX(14px);background:var(--accent-ink)}
+
+/* 舞台浮层：整窗从下方拉起，盖住左栏；不含系统全屏语义（不触发 idle 淡出与自绘指针） */
+.stage-sheet{
+  position:fixed;inset:0;z-index:30;overflow:hidden;
+  background:var(--bg);border-radius:18px 18px 0 0;box-shadow:0 -18px 60px rgba(0,0,0,.5);
+  transform:translate3d(0,100%,0);visibility:hidden;pointer-events:none;
+  transition:transform 420ms cubic-bezier(.22,.61,.36,1),visibility 0s linear 420ms;
+  will-change:transform;
+}
+:root[data-stage="opening"] .stage-sheet,
+:root[data-stage="open"] .stage-sheet{
+  transform:translate3d(0,0,0);visibility:visible;pointer-events:auto;
+  transition:transform 420ms cubic-bezier(.22,.61,.36,1),visibility 0s;
+}
+:root[data-stage="closing"] .stage-sheet{
+  transform:translate3d(0,100%,0);visibility:visible;pointer-events:none;
+  transition:transform 320ms cubic-bezier(.4,0,.2,1),visibility 0s linear 320ms;
+}
+.stage-sheet.no-anim{transition:none!important}
+.stage-app{
+  position:relative;z-index:2;height:100%;min-height:0;padding:8px;display:grid;gap:8px;
+  grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+}
+/* 顶栏与播放条是共享节点：舞台打开期间暂住浮层，原位置由等高占位撑住。
+   舞台内左上角让给歌曲卡，顶栏只保留右侧工具 */
+.stage-app > .topbar{grid-column:1;grid-row:1;justify-content:flex-end}
+.stage-app .view-heading{display:none}
+.stage-app > .dock{grid-column:1;grid-row:3;margin:0;min-width:0}
+.stage-app > .page{grid-column:1;grid-row:2;min-height:0}
+.stage-ambient{z-index:1}
+.stage-placeholder{pointer-events:none;overflow:hidden}
+.stage-placeholder-top{width:100%}
+.stage-placeholder-dock{grid-column:1/-1;grid-row:2;width:100%}
+.stage-placeholder > *{pointer-events:none}
+:root[data-lowfx="on"] .stage-sheet{box-shadow:none}
+
+/* 封面按钮：底部播放条最左，点击拉起/收起舞台 */
+.dock-cover{border:0;padding:0;cursor:pointer;transition:transform 160ms ease,box-shadow 160ms ease}
+.dock-cover:hover{transform:scale(1.04)}
+.dock-cover:focus-visible{outline-offset:2px}
 
 /* ── 底部播放条（Spotify 三栏：曲目 / 控制与进度 / 音量） ── */
 .dock{
@@ -504,7 +527,7 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.15);background:v
 kbd{display:inline-block;min-width:20px;padding:1px 6px;border:1px solid var(--glass-border);border-radius:5px;background:var(--glass-2);color:var(--ink);font:inherit;font-size:12px;text-align:center}
 
 /* ── 拖放遮罩 ── */
-.drop{position:fixed;inset:0;z-index:10;display:none;place-items:center;background:rgba(11,14,20,.84);backdrop-filter:blur(10px);border:2px dashed color-mix(in srgb,var(--accent) 70%,transparent)}
+.drop{position:fixed;inset:0;z-index:70;display:none;place-items:center;background:rgba(11,14,20,.84);backdrop-filter:blur(10px);border:2px dashed color-mix(in srgb,var(--accent) 70%,transparent)}
 .drop[data-show="true"]{display:grid}
 .drop div{text-align:center;color:var(--accent);font-size:var(--step-head)}
 .drop p{margin:10px 0 0;font-size:var(--step-body);color:var(--ink-2)}
@@ -529,7 +552,7 @@ input[type=file]{display:none}
   :root{--nav-w:72px}
   .sidebar{align-items:center;gap:12px;padding:14px 8px 10px}
   .brand{justify-content:center;padding:0}
-  .brand>div,.nav-label,.nav-copy,.nav-count,.sidebar-foot,.sidebar-now{display:none}
+  .brand>div,.nav-label,.nav-copy,.nav-count{display:none}
   .nav{width:100%;align-items:center}
   .nav-item{justify-content:center;width:46px;min-height:44px;padding:6px}
 }
@@ -544,7 +567,7 @@ input[type=file]{display:none}
     grid-column:1;grid-row:3;flex-direction:row;align-items:center;width:auto;height:58px;padding:4px 8px;
     border-radius:14px;
   }
-  .brand,.sidebar-now,.sidebar-foot{display:none}
+  .brand{display:none}
   .nav{flex-direction:row;justify-content:space-around;gap:4px}
   .nav-item{flex:1;flex-direction:column;gap:1px;width:auto;min-height:48px;padding:4px;border-radius:10px}
   .nav-icon{width:26px;height:26px}
@@ -558,9 +581,9 @@ input[type=file]{display:none}
   .workspace{display:flex;flex-direction:column;height:auto;min-height:100%;gap:8px;padding:0 6px 6px}
   .inspector{display:none}
   .stage-area{min-height:52vh;flex:none}
-  .now-card{left:10px;right:10px;bottom:10px;width:auto;padding:12px;gap:12px}
-  .now-card .cover-box{width:96px;height:96px}
-  .now-info h2{font-size:18px}
+  .now-card{left:10px;right:10px;top:10px;width:auto;padding:10px;gap:10px}
+  .now-card .cover-box{width:76px;height:76px}
+  .now-info h2{font-size:15px}
   .center-hint{padding-inline:12px}
   .center-hint h2{font-size:30px}
   .page-scroll{padding:2px 6px 8px}
@@ -616,6 +639,8 @@ input[type=file]{display:none}
 :root[data-fullscreen="true"] .view-heading{display:none}
 :root[data-fullscreen="true"] .topbar:hover{opacity:1}
 :root[data-fullscreen="true"] .dock{margin:0 12px 12px;opacity:.92}
+/* 舞台上播放条已在 .stage-app 网格里，全屏态不再叠加外边距 */
+:root[data-fullscreen="true"] .stage-sheet .stage-app > .dock{margin:0}
 :root[data-fullscreen="true"][data-idle="true"] .topbar,
 :root[data-fullscreen="true"][data-idle="true"] .dock,
 :root[data-fullscreen="true"][data-idle="true"] .now-card,
@@ -648,9 +673,9 @@ input[type=file]{display:none}
 
 /* ── 浮层按舞台自身宽度避让：中栏被压窄时不再互相压盖 ── */
 @container stage (max-width:560px){
-  .now-card{left:12px;right:12px;bottom:12px;width:auto;padding:12px;gap:12px}
-  .now-card .cover-box{width:96px;height:96px}
-  .now-info h2{font-size:18px}
+  .now-card{left:10px;right:10px;top:10px;width:auto;padding:8px;gap:10px}
+  .now-card .cover-box{width:72px;height:72px}
+  .now-info h2{font-size:15px}
   .viz-legend{left:12px;right:12px;max-width:none;justify-content:flex-start}
   .center-hint{width:calc(100% - 24px)}
   .lyric{width:calc(100% - 28px);top:58%}

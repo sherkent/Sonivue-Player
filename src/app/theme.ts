@@ -34,6 +34,10 @@ export function loadThemeState(fallback: AppOptions): ThemeState {
   options.pianoZoom = Math.min(1, Math.max(0, options.pianoZoom));
   // 模式标识可能来自旧版本存档或被手改过的 localStorage，不认识就退回默认轨迹模式
   if (options.visualMode !== 'spectrum' && options.visualMode !== 'trails' && options.visualMode !== 'piano') options.visualMode = fallback.visualMode;
+  // 帧率上限只接受三档；旧存档没有该字段时沿用默认 60
+  if (options.stageFps !== 0 && options.stageFps !== 60 && options.stageFps !== 120) options.stageFps = fallback.stageFps;
+  // 画质策略非法值归一为自动
+  if (options.quality !== 'auto' && options.quality !== 'high' && options.quality !== 'medium' && options.quality !== 'low') options.quality = fallback.quality;
   return {
     id: known,
     accent: getSetting<string | null>('accent', null),

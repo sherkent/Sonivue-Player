@@ -11,9 +11,10 @@ import { scanDirectory, scanDropped, scanDroppedNative, fromFileList } from './s
 import { saveLibrary, saveLibraryIncremental, loadLibrary, clearLibrary } from './store';
 import { applyTheme, loadThemeState, presetById, saveThemeState, setArtworkColors } from './theme';
 import { extractArtworkColors } from './artwork';
-import { DEFAULT_OPTIONS, THEME_PRESETS, type CursorStyle, type ScannedFile, type Track, type VisualModeId } from './types';
+import { DEFAULT_OPTIONS, THEME_PRESETS, type CursorStyle, type QualityPreference, type ScannedFile, type Track, type VisualModeId } from './types';
 import { loadLyrics, lyricIndexAt, type LyricTimeline } from './lyrics';
-import { AppShell, type ViewId } from './shell';
+import { AppShell } from './shell';
+import { StageOverlay } from './stage';
 import { openUrl } from '@tauri-apps/plugin-opener';
 // 版本号直接取 package.json，避免关于界面与打包配置各写一份
 import pkg from '../../package.json';
@@ -30,6 +31,7 @@ const seek = $('seek') as HTMLInputElement;
 const vol = $('vol') as HTMLInputElement;
 const statusEl = $('status');
 const shell = new AppShell();
+const stage = new StageOverlay();
 let seeking = false;
 
 /* ── 引擎 ── */
@@ -49,7 +51,14 @@ const settings = visual ? visual.settings : { ...DEFAULT_SETTINGS };
 
 /* ── 主题 ── */
 const themeState = loadThemeState(DEFAULT_OPTIONS);
+/** 画质策略 → 上限档位（QUALITY_LEVELS 下标：0 低 / 1 中 / 2 高）；auto 上限为最高档 */
+const QUALITY_CAP: Record<QualityPreference, number> = { low: 0, medium: 1, high: 2, auto: 2 };
+function applyQualityPreference(): void {
+  visual?.setQualityCap(QUALITY_CAP[themeState.options.quality]);
+}
 applyTheme(themeState, visual);
+// 画质策略：存档里的手动档位作为上限与起始档
+applyQualityPreference();
 // 可视化模式：先写 dataset 让 CSS 首帧就位，再让引擎切到存档里的场景
 document.documentElement.dataset.viz = themeState.options.visualMode;
 visual?.setMode(themeState.options.visualMode);
@@ -253,13 +262,9 @@ function renderList(): void {
 function renderNow(t: Track | null): void {
   const card = $('nowCard');
   card.hidden = !t;
-  $('sideNowTitle').textContent = t ? t.title : '尚未播放';
-  $('sideNowArtist').textContent = t ? (t.artist || '未知艺术家') : '从歌单选择音乐';
-  $('sidebarNow').classList.toggle('has-track', !!t);
   $('dockTitle').textContent = t ? t.title : '尚未播放';
   $('dockArtist').textContent = t ? (t.artist || '未知艺术家') : '从歌单选择音乐';
   setCoverImage('dockCover', 'dockCoverFallback', t?.cover || null);
-  setCoverImage('sideNowCover', 'sideNowIcon', t?.cover || null);
   // 舞台环境层：模糊封面 + 左下柔光，没有封面时退回强调色氛围
   const ambient = $('stageAmbient');
   ambient.style.backgroundImage = t?.cover ? `url("${t.cover}")` : '';
@@ -349,11 +354,15 @@ function renderLyricLines(tl: LyricTimeline): void {
         s.className = 'w';
         s.style.setProperty('--p', '0');
         s.appendChild(document.createTextNode(w.text));
+        // 辉光放在不被遮罩裁剪的外层，内层 .w-lit 只负责被扫光渐变遮罩的白字
+        const glow = document.createElement('span');
+        glow.className = 'w-lit-glow';
+        glow.setAttribute('aria-hidden', 'true');
         const lit = document.createElement('span');
         lit.className = 'w-lit';
-        lit.setAttribute('aria-hidden', 'true');
         lit.textContent = w.text;
-        s.appendChild(lit);
+        glow.appendChild(lit);
+        s.appendChild(glow);
         p.appendChild(s);
         spans.push(s);
       }
@@ -549,14 +558,12 @@ async function restoreLibrary(auto = false): Promise<void> {
     dirPath = saved.dir.path ?? null;
     player.replaceAll(saved.tracks);
     $('scanStatus').textContent = (dirName || '本地音乐') + ' · ' + player.tracks.length + ' 首';
-    // 启动自动恢复决定默认首页；手动点「载入之前的歌单」保持当前页面。
-    if (auto) shell.show(saved.tracks.length ? 'library' : 'player');
+    // 启动自动恢复不覆盖用户显式打开的页面（默认页已是歌单，旧的 #player 由 AppShell 归一）
     if (saved.tracks.length) setStatus('已恢复 ' + saved.tracks.length + ' 首歌曲');
     else if (!auto) setStatus('之前的歌单里还没有歌曲');
     else setStatus('还没有添加歌曲');
   } catch (e) {
     console.warn('[main] 载入歌单失败', e);
-    if (auto) shell.show('player');
     setStatus('恢复上次曲库失败，请稍后重试', 'err');
   } finally {
     restoring = false;
@@ -760,6 +767,23 @@ cursorStyleSelect.addEventListener('change', () => {
   applyTheme(themeState, visual);
 });
 
+// 舞台帧率上限：只存选项，不改调色板与画面配色
+const stageFpsSelect = $('stageFps') as HTMLSelectElement;
+stageFpsSelect.addEventListener('change', () => {
+  const v = Number(stageFpsSelect.value);
+  themeState.options.stageFps = v === 0 ? 0 : v === 120 ? 120 : 60;
+  saveThemeState(themeState);
+});
+
+// 画质策略：手动档位作为起始档与上限，仍保留自动降档
+const qualitySelect = $('quality') as HTMLSelectElement;
+qualitySelect.addEventListener('change', () => {
+  const v = qualitySelect.value;
+  themeState.options.quality = (v === 'high' || v === 'medium' || v === 'low' ? v : 'auto') as QualityPreference;
+  applyQualityPreference();
+  saveThemeState(themeState);
+});
+
 /**
  * 切换可视化模式：硬切一次并压黑淡入。两套场景不做交叉混合 —— 它们的深度与混合
  * 假设相反，在后处理里叠两帧只会得到互相污染的残余。
@@ -768,8 +792,6 @@ function applyVisualMode(id: VisualModeId, animate = true): void {
   const changed = themeState.options.visualMode !== id;
   themeState.options.visualMode = id;
   document.documentElement.dataset.viz = id;
-  // 离开钢琴模式时复位底部浮层，避免切回其它模式时 dock 停在半显状态
-  if (id !== 'piano') delete document.documentElement.dataset.dock;
   saveThemeState(themeState);
   syncSettingsUI();
   if (!visual) return;
@@ -781,6 +803,8 @@ function applyVisualMode(id: VisualModeId, animate = true): void {
   } else {
     visual.setMode(id);
   }
+  // 舞台关闭时不会自动出帧：切模式后补画一帧，避免下次拉起时才编译新场景着色器
+  if (!stage.isVisible) primeStageFrame();
 }
 document.querySelectorAll<HTMLInputElement>('input[name="visualMode"]').forEach((el) => {
   el.addEventListener('change', () => {
@@ -853,6 +877,7 @@ $('btnResetSettings').addEventListener('click', () => {
   if (isTauri()) void setCloseToTray(themeState.options.closeToTray);
   // 恢复默认时必须真的切回默认场景，否则面板显示与画面对不上
   applyVisualMode(themeState.options.visualMode);
+  applyQualityPreference();
 });
 function syncSettingsUI(): void {
   document.querySelectorAll<HTMLButtonElement>('.theme-btn').forEach((b) => {
@@ -864,6 +889,8 @@ function syncSettingsUI(): void {
   optionInputs.forEach(([id, key]) => { ($(id) as HTMLInputElement).checked = themeState.options[key]; });
   cursorStyleSelect.value = themeState.options.cursorStyle;
   cursorStyleSelect.disabled = !themeState.options.cursor;
+  stageFpsSelect.value = String(themeState.options.stageFps);
+  qualitySelect.value = themeState.options.quality;
   document.querySelectorAll<HTMLInputElement>('input[name="visualMode"]').forEach((el) => {
     el.checked = el.value === themeState.options.visualMode;
   });
@@ -895,9 +922,9 @@ let fullscreen = false;
 let savedGeom: {
   position: PhysicalPosition; size: PhysicalSize; maximized: boolean;
 } | null = null;
-/** 从非舞台页进入沉浸时记下原页面，退出后回到用户刚才的位置。 */
-let viewBeforeFullscreen: ViewId | null = null;
-/** 浏览器全屏退出与同一次 Esc 的 keydown 可能相邻触发，避免把刚恢复的页面又切回舞台。 */
+/** 本次全屏是否由「舞台未打开时进入全屏」自动拉起舞台；退出时随之收起，回到进入前页面。 */
+let stageOpenedByFullscreen = false;
+/** 浏览器全屏退出与同一次 Esc 的 keydown 可能相邻触发，避免把刚恢复的页面又切走。 */
 let fullscreenExitAt = 0;
 const rootEl = document.documentElement;
 
@@ -910,11 +937,16 @@ function paintFullscreen(on: boolean): void {
 function applyFullscreen(on: boolean): void {
   if (fullscreen === on && rootEl.dataset.fullscreen === String(on)) return;
   if (on && !fullscreen) {
-    viewBeforeFullscreen = shell.view;
-    if (shell.view !== 'player') shell.show('player', false);
-  } else if (!on && viewBeforeFullscreen) {
-    shell.show(viewBeforeFullscreen, false);
-    viewBeforeFullscreen = null;
+    // 舞台是浮层不再是页面：进入全屏时若舞台没开，先瞬开舞台（底页保持不动，退出时再关）
+    if (!stage.isOpen) {
+      stage.open({ animate: false });
+      stageOpenedByFullscreen = true;
+    }
+  } else if (!on) {
+    if (stageOpenedByFullscreen) {
+      stageOpenedByFullscreen = false;
+      stage.close({ animate: false });
+    }
     fullscreenExitAt = performance.now();
   }
   fullscreen = on;
@@ -928,6 +960,46 @@ function armIdle(): void {
   rootEl.dataset.idle = 'false';
   idleTimer = window.setTimeout(() => { if (fullscreen) rootEl.dataset.idle = 'true'; }, 3200);
 }
+
+/* ── 舞台浮层接入 ── */
+function openStage(): void {
+  if (stage.isOpen) return;
+  // 浮层还在画面外时先画好一帧：上滑期间冻结该帧，避免首次着色器编译压在动画首帧
+  primeStageFrame();
+  stage.open();
+}
+/** 退出全屏（若处于全屏）后再播放舞台下滑动画 */
+async function closeStage(): Promise<void> {
+  if (!stage.isOpen) return;
+  if (fullscreen) {
+    stageOpenedByFullscreen = false;
+    await toggleFullscreen();
+  }
+  stage.close();
+}
+const dockCoverBtn = $('dockCoverBox');
+/** 底栏封面既是拉起舞台的入口，也是舞台打开时的收起开关 */
+function paintStageTrigger(open: boolean): void {
+  dockCoverBtn.setAttribute('aria-expanded', String(open));
+  dockCoverBtn.setAttribute('aria-label', open ? '收起舞台' : '打开舞台');
+  dockCoverBtn.title = open ? '收起舞台' : '打开舞台';
+}
+stage.onOpen = () => {
+  document.title = '舞台 · 声形 SONIVUE';
+  paintStageTrigger(true);
+  // 同步量一次布局把歌词先居中（紧随其后的强制回流已存在，不额外耗帧）；动画期间不再读布局
+  centerLyricLine();
+};
+// 舞台尺寸/容器变化后重新居中当前歌词行（关闭时底页不显示舞台，无需处理）
+stage.onOpened = () => { requestAnimationFrame(centerLyricLine); };
+stage.onClosed = () => {
+  paintStageTrigger(false);
+  shell.refresh();
+};
+dockCoverBtn.addEventListener('click', () => {
+  if (stage.isOpen) void closeStage();
+  else openStage();
+});
 
 
 /**
@@ -1031,20 +1103,7 @@ if (isTauri()) {
 // 样式写入由浏览器按帧合并，所以这里不再套 rAF，避免又多延迟一帧。
 const cursorEl = $('cursor');
 
-/* 钢琴模式下 dock 收成浮层：指针进入画面下缘就唤出精简控制条，离开即没入。
-   由同一个指针监听顺带处理，避免再挂一个高频监听器。状态以 DOM 为准，切模式不会残留。 */
-const DOCK_PEEK_ZONE = 90;
-function setDockPeek(on: boolean): void {
-  if (on === (rootEl.dataset.dock === 'peek')) return;
-  if (on) rootEl.dataset.dock = 'peek';
-  else delete rootEl.dataset.dock;
-}
-function updateDockPeek(y: number): void {
-  setDockPeek(shell.view === 'player' && themeState.options.visualMode === 'piano' && y >= window.innerHeight - DOCK_PEEK_ZONE);
-}
-
 const moveCursor = (e: PointerEvent): void => {
-  updateDockPeek(e.clientY);
   if (!fullscreen || !themeState.options.cursor) return;
   cursorEl.style.transform = `translate3d(${e.clientX}px,${e.clientY}px,0)`;
 };
@@ -1053,9 +1112,6 @@ window.addEventListener(
   moveCursor as EventListener,
   { passive: true },
 );
-// 指针移出窗口或窗口失焦时指针不再上报，浮层要主动收起，避免停在那里
-window.addEventListener('pointerleave', () => setDockPeek(false), { passive: true });
-window.addEventListener('blur', () => setDockPeek(false));
 
 /* ── 拖放 ──
    桌面端必须走 Tauri 原生拖放：HTML5 的 DataTransfer 拿不到文件路径，拖进来的曲目
@@ -1113,8 +1169,13 @@ if (isTauri()) {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (performance.now() - fullscreenExitAt < 200) return;
+    if (stage.isOpen) {
+      // 全屏沉浸沿用 Esc 不退出的约定；窗口内舞台按 Esc 收起
+      if (!fullscreen) { e.preventDefault(); void closeStage(); }
+      return;
+    }
     if (shell.view === 'settings' || shell.view === 'about') {
-      shell.show('player');
+      shell.show('library');
       return;
     }
   }
@@ -1135,20 +1196,79 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ── 主循环：音频 → 特征 → uniforms → 全屏 pass ── */
-if (visual) visual.onStats = (fps, quality) => {
+if (visual) visual.onStats = (fps, quality, cap) => {
   $('chipFps').innerHTML = 'FPS <strong>' + Math.round(fps) + '</strong>';
-  $('chipQ').innerHTML = '画质 <strong>' + quality + '</strong>';
+  $('chipQ').innerHTML = '画质 <strong>' + quality + '</strong>' + (cap !== quality ? ' <em>上限 ' + cap + '</em>' : '');
 };
 const diag: { p?: import('../engine/types').MusicParams } = {};
+/** 舞台不可见时手动画一帧：预热着色器并备好冻结画面（上滑/下滑动画期间不再渲染） */
+function primeStageFrame(): void {
+  if (!visual || stage.isVisible) return;
+  const p = player.sampleParams(performance.now() / 1000, 1 / 60);
+  visual.render(p, 1000 / 60);
+}
 let lastTs = 0;
 let lastReadout = 0;
 let visualDisposed = false;
+/** 帧率节流：下一次允许渲染的时间戳、上一次生效的上限、窗口是否在前台 */
+let nextRenderDue = 0;
+let lastFrameLimit = -1;
+let windowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+let fpsSuspended = false;
+window.addEventListener('focus', () => { windowFocused = true; });
+window.addEventListener('blur', () => { windowFocused = false; });
+
+/**
+ * 当前生效的舞台目标帧率：0 = 跟随屏幕刷新率。
+ * 用户设置只提供 60/120/跟随屏幕；失焦时统一封顶 60。
+ */
+function effectiveStageFps(): number {
+  const opt = themeState.options.stageFps;
+  let cap = opt > 0 ? opt : Infinity;
+  if (!windowFocused) cap = Math.min(cap, 60);
+  return Number.isFinite(cap) ? cap : 0;
+}
+
 function frame(ts: number): void {
   // 已释放就不再续帧：否则 dispose 后仍会拿着失效的 renderer 继续渲染
   if (visualDisposed) return;
   requestAnimationFrame(frame);
   // 后台标签页完全停：rAF 本身会被挂起，这里再挡一层，避免切回来时补一堆过期帧
-  if (document.hidden) { lastTs = ts; return; }
+  if (document.hidden) { lastTs = ts; nextRenderDue = 0; return; }
+  // 舞台浮层不在屏幕上（含尚未打开与关闭完成）时完全不画，音频/时间线/歌词逻辑照常
+  if (!stage.isVisible) {
+    lastTs = ts;
+    nextRenderDue = 0;
+    if (!fpsSuspended) {
+      fpsSuspended = true;
+      $('chipFps').innerHTML = 'FPS <strong>—</strong>';
+    }
+    return;
+  }
+  fpsSuspended = false;
+  // 上滑/下滑期间冻结画面：WebGL 不再出帧，合成器专心跑 transform，动画更稳
+  if (stage.isAnimating) {
+    lastTs = ts;
+    nextRenderDue = 0;
+    return;
+  }
+
+  const cap = effectiveStageFps();
+  const budget = cap > 0 ? 1000 / cap : 0;
+  if (cap > 0) {
+    if (cap !== lastFrameLimit) { lastFrameLimit = cap; nextRenderDue = 0; }
+    if (nextRenderDue === 0) nextRenderDue = ts;
+    // +1.5ms 容忍 rAF 抖动，避免 60Hz 上每两帧才命中一次
+    if (ts + 1.5 < nextRenderDue) return;
+    const late = ts - nextRenderDue;
+    // 累加目标时刻保持平均帧率；落后超过两拍就重同步，避免追帧连发
+    nextRenderDue = late > budget * 2 ? ts : nextRenderDue + budget;
+    visual?.setFrameBudget(Math.max(budget, 1000 / 60));
+  } else {
+    if (lastFrameLimit !== 0) { lastFrameLimit = 0; nextRenderDue = 0; }
+    visual?.setFrameBudget(1000 / 60);
+  }
+
   const dtMs = lastTs ? Math.min(100, ts - lastTs) : 16.7;
   lastTs = ts;
   const p = player.sampleParams(ts / 1000, dtMs / 1000);
@@ -1183,6 +1303,8 @@ renderTime();
 requestAnimationFrame(frame);
 // 每次启动默认恢复上次曲库；只恢复列表与元数据，不自动选歌、分析或播放。
 void restoreLibrary(true);
+// 启动后预热一帧：舞台关闭期间不渲染，提前完成着色器编译与首帧绘制，避免第一次拉起时卡顿
+window.setTimeout(() => { if (!stage.isVisible) primeStageFrame(); }, 150);
 
 /* 释放 GPU 资源：renderer、后处理链与全部常驻场景。
    SPA 不主动释放只能等浏览器回收；开发期热更新每次替换模块都会新建一套，

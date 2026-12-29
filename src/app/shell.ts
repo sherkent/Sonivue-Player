@@ -1,5 +1,5 @@
-/** 应用一级页面。新增页面时在这里登记，DOM 只负责提供同名面板。 */
-export const VIEW_IDS = ['player', 'library', 'settings', 'about'] as const;
+/** 应用一级页面。新增页面时在这里登记，DOM 只负责提供同名面板。舞台是常驻浮层，不再是一级页面。 */
+export const VIEW_IDS = ['library', 'settings', 'about'] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 
 interface ViewCopy {
@@ -9,10 +9,6 @@ interface ViewCopy {
 }
 
 const VIEW_COPY: Record<ViewId, ViewCopy> = {
-  player: {
-    kicker: '正在播放',
-    title: '舞台',
-  },
   library: {
     kicker: '本地音乐',
     title: '歌单',
@@ -37,9 +33,10 @@ function isViewId(value: string): value is ViewId {
 /**
  * 左侧导航与右侧页面的唯一状态源。
  * 页面用 hidden 切换，hash 只记录当前位置；浏览器前进/后退与刷新都能恢复同一页。
+ * 舞台由封面拉起浮层呈现，不再占用路由；旧链接 `#player` 与空 hash 都落到歌单。
  */
 export class AppShell {
-  private currentView: ViewId = 'player';
+  private currentView: ViewId = 'library';
   private readonly links = [...document.querySelectorAll<HTMLAnchorElement>('[data-view-link]')];
   private readonly panels = [...document.querySelectorAll<HTMLElement>('[data-view-panel]')];
   private readonly kicker = document.getElementById('viewKicker')!;
@@ -47,6 +44,7 @@ export class AppShell {
   private readonly description = document.getElementById('viewDescription') as HTMLParagraphElement | null;
 
   constructor() {
+    this.canonicalizeLocation();
     window.addEventListener('hashchange', this.syncFromLocation);
     window.addEventListener('popstate', this.syncFromLocation);
     this.apply(this.readLocation());
@@ -56,7 +54,7 @@ export class AppShell {
     return this.currentView;
   }
 
-  /** 切到指定页面。history=false 用于全屏这类临时跳转，退出后恢复原地址。 */
+  /** 切到指定页面。history=false 用于临时跳转，退出后恢复原地址。 */
   show(view: ViewId, history = true): void {
     if (history && window.location.hash !== '#' + view) {
       window.history.pushState(null, '', '#' + view);
@@ -64,13 +62,26 @@ export class AppShell {
     this.apply(view);
   }
 
+  /** 重新套用当前页面文案：舞台浮层关闭后恢复顶栏标题与 document.title。 */
+  refresh(): void {
+    this.apply(this.currentView);
+  }
+
   private readonly syncFromLocation = (): void => {
     this.apply(this.readLocation());
   };
 
+  /** 空 hash 或已下线的 `#player` 统一成 `#library`，不增加历史记录。 */
+  private canonicalizeLocation(): void {
+    const id = window.location.hash.slice(1);
+    if (id === 'player' || id === '') {
+      window.history.replaceState(null, '', '#library');
+    }
+  }
+
   private readLocation(): ViewId {
     const id = window.location.hash.slice(1);
-    return isViewId(id) ? id : 'player';
+    return isViewId(id) ? id : 'library';
   }
 
   private apply(view: ViewId): void {
